@@ -1,0 +1,47 @@
+@import './design-system/tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: var(--dv-surface-canvas);
+    color: var(--dv-text-primary);
+  }
+}
+
+/* Subtle architectural glass facade pattern matching the sample UI banners */
+.dv-glass-hero {
+  background-color: var(--dv-brand-navy);
+  background-image:
+    linear-gradient(95deg, rgba(16, 36, 70, 0.96) 0%, rgba(28, 53, 94, 0.92) 52%, rgba(36, 76, 128, 0.72) 100%),
+    repeating-linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0.08) 0px,
+      rgba(255, 255, 255, 0.08) 2px,
+      transparent 2px,
+      transparent 34px
+    ),
+    repeating-linear-gradient(
+      25deg,
+      rgba(147, 197, 253, 0.14) 0px,
+      rgba(147, 197, 253, 0.14) 24px,
+      rgba(15, 23, 42, 0.16) 24px,
+      rgba(15, 23, 42, 0.16) 48px
+    );
+}
+
+.dv-subheader-glass {
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(90deg, #ffffff 0%, #ffffff 62%, rgba(226, 236, 249, 0.78) 82%, rgba(167, 196, 229, 0.65) 100%),
+    repeating-linear-gradient(
+      125deg,
+      rgba(28, 53, 94, 0.08) 0px,
+      rgba(28, 53, 94, 0.08) 1px,
+      transparent 1px,
+      transparent 24px
+    );
+}

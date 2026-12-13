@@ -1,0 +1,88 @@
+using Dapper;
+using DoubleV.Api.Database;
+using DoubleV.Api.Models;
+using DoubleV.Api.Repositories.Interfaces;
+
+namespace DoubleV.Api.Repositories.Implementations;
+
+public class UserRepository : IUserRepository
+{
+    private readonly IDbConnectionFactory _db;
+
+    public UserRepository(IDbConnectionFactory db)
+    {
+        _db = db;
+    }
+
+    private const string BaseSelect = """
+        SELECT u.Id, u.RoleId, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName,
+               u.Phone, u.Department, u.AvatarInitials, u.IsActive, u.LastLoginAt,
+               u.CreatedAt, u.UpdatedAt
+        FROM dbo.Users u
+        INNER JOIN dbo.Roles r ON r.Id = u.RoleId
+        """;
+
+    public async Task<User?> GetByEmailAsync(string email)
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<User>(
+            $"{BaseSelect} WHERE LOWER(u.Email) = LOWER(@Email)",
+            new { Email = email });
+    }
+
+    public async Task<User?> GetByIdAsync(int id)
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.QueryFirstOrDefaultAsync<User>(
+            $"{BaseSelect} WHERE u.Id = @Id",
+            new { Id = id });
+    }
+
+    public async Task<IEnumerable<User>> GetAllAsync(string? roleFilter = null)
+    {
+        using var conn = _db.CreateConnection();
+        if (string.IsNullOrWhiteSpace(roleFilter))
+        {
+            return await conn.QueryAsync<User>($"{BaseSelect} ORDER BY u.RoleId, u.FullName");
+        }
+
+        return await conn.QueryAsync<User>(
+            $"{BaseSelect} WHERE r.Name = @RoleName ORDER BY u.FullName",
+            new { RoleName = roleFilter });
+    }
+
+    public async Task<int?> GetRoleIdByNameAsync(string roleName)
+    {
+        using var conn = _db.CreateConnection();
+        return await conn.ExecuteScalarAsync<int?>(
+            "SELECT Id FROM dbo.Roles WHERE Name = @RoleName",
+            new { RoleName = roleName });
+    }
+
+    public async Task<int> CreateAsync(User user)
+    {
+        using var conn = _db.CreateConnection();
+        const string sql = """
+            INSERT INTO dbo.Users (RoleId, Email, PasswordHash, FullName, Phone, Department, AvatarInitials, IsActive)
+            VALUES (@RoleId, @Email, @PasswordHash, @FullName, @Phone, @Department, @AvatarInitials, @IsActive);
+            SELECT CAST(SCOPE_IDENTITY() AS INT);
+            """;
+        return await conn.ExecuteScalarAsync<int>(sql, user);
+    }
+
+    public async Task UpdateLastLoginAsync(int userId)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE dbo.Users SET LastLoginAt = SYSUTCDATETIME(), UpdatedAt = SYSUTCDATETIME() WHERE Id = @UserId",
+            new { UserId = userId });
+    }
+
+    public async Task SetActiveStatusAsync(int userId, bool isActive)
+    {
+        using var conn = _db.CreateConnection();
+        await conn.ExecuteAsync(
+            "UPDATE dbo.Users SET IsActive = @IsActive, UpdatedAt = SYSUTCDATETIME() WHERE Id = @UserId",
+            new { UserId = userId, IsActive = isActive });
+    }
+}

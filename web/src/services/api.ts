@@ -1,0 +1,171 @@
+import type {
+  AdminDashboardData,
+  ApiResponse,
+  AuditLog,
+  AuthUser,
+  ClientDashboardData,
+  ClientDocument,
+  ClientSummary,
+  ComplianceTask,
+  LoginResponse,
+  StaffDashboardData,
+  SuperAdminDashboardData,
+  TaxFiling,
+  TaxFormType,
+  UserRole,
+  UserSummary,
+} from '../types';
+
+const TOKEN_KEY = 'dv_auth_token';
+
+export const getStoredToken = (): string | null => localStorage.getItem(TOKEN_KEY);
+export const setStoredToken = (token: string | null) => {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+};
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> | undefined),
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`/api${path}`, {
+    ...options,
+    headers,
+  });
+
+  const payload = (await response.json().catch(() => null)) as ApiResponse<T> | null;
+
+  if (!response.ok || !payload?.success) {
+    throw new Error(payload?.message || `Request failed (${response.status})`);
+  }
+
+  return payload.data;
+}
+
+export const api = {
+  // Auth
+  login: (email: string, password: string) =>
+    request<LoginResponse>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    }),
+  me: () => request<AuthUser>('/auth/me'),
+
+  // Role Dashboards
+  getClientDashboard: (fiscalYear = 2026) =>
+    request<ClientDashboardData>(`/dashboard/client?fiscalYear=${fiscalYear}`),
+  getStaffDashboard: (fiscalYear = 2026) =>
+    request<StaffDashboardData>(`/dashboard/staff?fiscalYear=${fiscalYear}`),
+  getAdminDashboard: (fiscalYear = 2026) =>
+    request<AdminDashboardData>(`/dashboard/admin?fiscalYear=${fiscalYear}`),
+  getSuperAdminDashboard: (fiscalYear = 2026) =>
+    request<SuperAdminDashboardData>(`/dashboard/superadmin?fiscalYear=${fiscalYear}`),
+
+  // Clients
+  getClients: () => request<ClientSummary[]>('/clients'),
+  assignStaff: (clientId: number, staffUserId: number | null) =>
+    request<unknown>(`/clients/${clientId}/assign-staff`, {
+      method: 'PATCH',
+      body: JSON.stringify({ staffUserId }),
+    }),
+
+  // Filings & Submissions
+  getFilings: (fiscalYear?: number, status?: string) => {
+    const params = new URLSearchParams();
+    if (fiscalYear) params.set('fiscalYear', String(fiscalYear));
+    if (status) params.set('status', status);
+    const qs = params.toString();
+    return request<TaxFiling[]>(`/submissions${qs ? `?${qs}` : ''}`);
+  },
+  getTaxForms: () => request<TaxFormType[]>('/submissions/tax-forms'),
+  createFiling: (body: {
+    clientId: number;
+    taxFormTypeId: number;
+    fiscalYear: number;
+    periodLabel: string;
+    dueDate: string;
+    taxDueAmount: number;
+    status: string;
+    remarks?: string;
+  }) =>
+    request<TaxFiling>('/submissions', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateFilingStatus: (
+    filingId: number,
+    body: { status: string; referenceNumber?: string; remarks?: string },
+  ) =>
+    request<TaxFiling>(`/submissions/${filingId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  // Tasks & Requests
+  getTasks: () => request<ComplianceTask[]>('/tasks'),
+  createTask: (body: {
+    clientId: number;
+    title: string;
+    description?: string;
+    category: string;
+    priority: string;
+    dueDate: string;
+  }) =>
+    request<ComplianceTask>('/tasks', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  toggleTask: (taskId: number, completed: boolean) =>
+    request<ComplianceTask>(`/tasks/${taskId}/toggle?completed=${completed}`, {
+      method: 'PATCH',
+    }),
+
+  // Documents
+  getDocuments: () => request<ClientDocument[]>('/documents'),
+  uploadDocumentRecord: (body: {
+    clientId?: number;
+    fileName: string;
+    category: string;
+    fileSizeBytes?: number;
+    mimeType?: string;
+  }) =>
+    request<ClientDocument>('/documents', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateDocumentStatus: (documentId: number, status: string) =>
+    request<unknown>(`/documents/${documentId}/status?status=${encodeURIComponent(status)}`, {
+      method: 'PATCH',
+    }),
+
+  // Users & Governance
+  getUsers: (role?: UserRole) => request<UserSummary[]>(`/users${role ? `?role=${role}` : ''}`),
+  createUser: (body: {
+    email: string;
+    password: string;
+    fullName: string;
+    role: UserRole;
+    phone?: string;
+    department?: string;
+    companyName?: string;
+    tinNumber?: string;
+    rdoCode?: string;
+  }) =>
+    request<UserSummary>('/users', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  toggleUserStatus: (userId: number, isActive: boolean) =>
+    request<unknown>(`/users/${userId}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    }),
+  getAuditLogs: (take = 50) => request<AuditLog[]>(`/auditlogs?take=${take}`),
+};

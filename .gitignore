@@ -1,0 +1,14 @@
+# .NET
+api/bin/
+api/obj/
+.vs/
+*.user
+
+# Node / React
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Environment
+.env
+.env.local
