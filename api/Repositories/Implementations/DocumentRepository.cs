@@ -27,7 +27,7 @@ public class DocumentRepository : IDocumentRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryAsync<ClientDocument>(
-            $"{BaseSelect} WHERE d.ClientId = @ClientId ORDER BY d.UploadedAt DESC",
+            $"{BaseSelect} WHERE d.ClientId = @ClientId AND d.IsArchived = 0 ORDER BY d.UploadedAt DESC",
             new { ClientId = clientId });
     }
 
@@ -35,14 +35,14 @@ public class DocumentRepository : IDocumentRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryAsync<ClientDocument>(
-            $"{BaseSelect} WHERE c.AssignedStaffId = @StaffUserId ORDER BY d.UploadedAt DESC",
+            $"{BaseSelect} WHERE c.AssignedStaffId = @StaffUserId AND d.IsArchived = 0 AND c.IsArchived = 0 ORDER BY d.UploadedAt DESC",
             new { StaffUserId = staffUserId });
     }
 
     public async Task<IEnumerable<ClientDocument>> GetAllAsync()
     {
         using var conn = _db.CreateConnection();
-        return await conn.QueryAsync<ClientDocument>($"{BaseSelect} ORDER BY d.UploadedAt DESC");
+        return await conn.QueryAsync<ClientDocument>($"{BaseSelect} WHERE d.IsArchived = 0 ORDER BY d.UploadedAt DESC");
     }
 
     public async Task<int> CreateAsync(ClientDocument document)

@@ -1,6 +1,8 @@
 import type {
   AdminDashboardData,
   ApiResponse,
+  ArchiveEntityType,
+  ArchivedRecord,
   AuditLog,
   AuthUser,
   ClientDashboardData,
@@ -8,6 +10,10 @@ import type {
   ClientSummary,
   ComplianceTask,
   LoginResponse,
+  MySettingsData,
+  NotificationFeed,
+  ProfileChangeRequest,
+  ProfileUpdateResult,
   StaffDashboardData,
   SuperAdminDashboardData,
   TaxFiling,
@@ -70,6 +76,28 @@ export const api = {
 
   // Clients
   getClients: () => request<ClientSummary[]>('/clients'),
+  updateClient: (
+    clientId: number,
+    body: {
+      companyName: string;
+      tinNumber: string;
+      rdoCode: string;
+      industry?: string | null;
+      businessAddress?: string | null;
+      contactPerson?: string | null;
+      contactEmail?: string | null;
+      contactPhone?: string | null;
+      taxClassification: string;
+      assignedStaffId?: number | null;
+      assignedAdminId?: number | null;
+      complianceRate: number;
+      status: string;
+    },
+  ) =>
+    request<ClientSummary>(`/clients/${clientId}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
   assignStaff: (clientId: number, staffUserId: number | null) =>
     request<unknown>(`/clients/${clientId}/assign-staff`, {
       method: 'PATCH',
@@ -167,5 +195,76 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ isActive }),
     }),
+  updateUser: (
+    userId: number,
+    body: {
+      email: string;
+      fullName: string;
+      role: UserRole;
+      phone?: string | null;
+      department?: string | null;
+      isActive: boolean;
+      newPassword?: string;
+    },
+  ) =>
+    request<UserSummary>(`/users/${userId}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
   getAuditLogs: (take = 50) => request<AuditLog[]>(`/auditlogs?take=${take}`),
+
+  // Notifications
+  getNotifications: (take = 100) => request<NotificationFeed>(`/notifications?take=${take}`),
+  setNotificationRead: (notificationId: number, isRead: boolean) =>
+    request<unknown>(`/notifications/${notificationId}/read?isRead=${isRead}`, {
+      method: 'PATCH',
+    }),
+  markAllNotificationsRead: () =>
+    request<unknown>('/notifications/mark-all-read', {
+      method: 'PATCH',
+    }),
+
+  // Settings & Profile Change Approvals
+  getMySettings: () => request<MySettingsData>('/settings/profile'),
+  updateMyProfile: (body: {
+    fullName: string;
+    phone?: string | null;
+    department?: string | null;
+    companyName?: string | null;
+    rdoCode?: string | null;
+    industry?: string | null;
+    businessAddress?: string | null;
+    contactPerson?: string | null;
+    contactPhone?: string | null;
+  }) =>
+    request<ProfileUpdateResult>('/settings/profile', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  getProfileChangeRequests: (status?: string) =>
+    request<ProfileChangeRequest[]>(
+      `/settings/change-requests${status ? `?status=${encodeURIComponent(status)}` : ''}`,
+    ),
+  reviewProfileChangeRequest: (
+    requestId: number,
+    body: { approve: boolean; reviewNotes?: string },
+  ) =>
+    request<ProfileChangeRequest>(`/settings/change-requests/${requestId}/review`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  // Archive & Emergency Recovery
+  getArchivedRecords: (entityType?: ArchiveEntityType) =>
+    request<ArchivedRecord[]>(`/archive${entityType ? `?entityType=${entityType}` : ''}`),
+  archiveItem: (body: { entityType: ArchiveEntityType; entityId: number; reason?: string }) =>
+    request<unknown>('/archive', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  restoreArchivedItem: (body: { entityType: ArchiveEntityType; entityId: number }) =>
+    request<unknown>('/archive/restore', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 };

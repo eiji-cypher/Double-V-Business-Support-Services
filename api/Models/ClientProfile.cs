@@ -19,6 +19,7 @@ public class ClientProfile
     public string? AssignedAdminName { get; set; }
     public decimal ComplianceRate { get; set; }
     public string Status { get; set; } = "Active";
+    public bool IsArchived { get; set; }
     public int FiledCount { get; set; }
     public int UpcomingCount { get; set; }
     public int ActionRequiredCount { get; set; }

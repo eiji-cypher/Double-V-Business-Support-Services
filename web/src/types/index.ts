@@ -189,3 +189,65 @@ export interface SuperAdminDashboardData {
   taxFormCatalog: TaxFormType[];
   recentAuditLogs: AuditLog[];
 }
+
+export interface NotificationItem {
+  id: number;
+  title: string;
+  message: string;
+  category: string;
+  isRead: boolean;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface NotificationFeed {
+  unreadCount: number;
+  items: NotificationItem[];
+}
+
+export interface ProfileChangeRequest {
+  id: number;
+  requesterUserId: number;
+  requesterName: string;
+  requesterEmail: string;
+  requesterRole: UserRole;
+  targetClientId?: number | null;
+  companyName?: string | null;
+  currentValues: Record<string, string | null>;
+  proposedValues: Record<string, string | null>;
+  status: string;
+  reviewerName?: string | null;
+  reviewNotes?: string | null;
+  createdAt: string;
+  reviewedAt?: string | null;
+}
+
+export interface MySettingsData {
+  user: UserSummary;
+  client?: ClientSummary | null;
+  requiresAdminApproval: boolean;
+  myChangeRequests: ProfileChangeRequest[];
+}
+
+export interface ProfileUpdateResult {
+  appliedImmediately: boolean;
+  statusMessage: string;
+  changeRequest?: ProfileChangeRequest | null;
+}
+
+export type ArchiveEntityType =
+  | 'User'
+  | 'Client'
+  | 'TaxFiling'
+  | 'ComplianceTask'
+  | 'ClientDocument';
+
+export interface ArchivedRecord {
+  entityType: ArchiveEntityType;
+  entityId: number;
+  title: string;
+  subtitle: string;
+  archivedAt?: string | null;
+  archivedByName?: string | null;
+  archiveReason?: string | null;
+}

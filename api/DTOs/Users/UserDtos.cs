@@ -41,3 +41,20 @@ public class ToggleUserStatusDto
 {
     public bool IsActive { get; set; }
 }
+
+public class UpdateUserDto
+{
+    [Required, EmailAddress]
+    public string Email { get; set; } = string.Empty;
+
+    [Required]
+    public string FullName { get; set; } = string.Empty;
+
+    [Required]
+    public string Role { get; set; } = "Staff";
+
+    public string? Phone { get; set; }
+    public string? Department { get; set; }
+    public bool IsActive { get; set; } = true;
+    public string? NewPassword { get; set; }
+}

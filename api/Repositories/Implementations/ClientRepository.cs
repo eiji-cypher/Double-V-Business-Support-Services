@@ -19,7 +19,7 @@ public class ClientRepository : IClientRepository
                c.BusinessAddress, c.ContactPerson, c.ContactEmail, c.ContactPhone,
                c.TaxClassification, c.AssignedStaffId, staff.FullName AS AssignedStaffName,
                c.AssignedAdminId, adm.FullName AS AssignedAdminName,
-               c.ComplianceRate, c.Status, c.CreatedAt,
+               c.ComplianceRate, c.Status, c.IsArchived, c.CreatedAt,
                v.FiledCount, v.UpcomingCount, v.ActionRequiredCount, v.OpenRequestsCount
         FROM dbo.Clients c
         LEFT JOIN dbo.Users staff ON staff.Id = c.AssignedStaffId
@@ -31,7 +31,7 @@ public class ClientRepository : IClientRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<ClientProfile>(
-            $"{BaseSelect} WHERE c.UserId = @UserId",
+            $"{BaseSelect} WHERE c.UserId = @UserId AND c.IsArchived = 0",
             new { UserId = userId });
     }
 
@@ -46,14 +46,14 @@ public class ClientRepository : IClientRepository
     public async Task<IEnumerable<ClientProfile>> GetAllAsync()
     {
         using var conn = _db.CreateConnection();
-        return await conn.QueryAsync<ClientProfile>($"{BaseSelect} ORDER BY c.CompanyName");
+        return await conn.QueryAsync<ClientProfile>($"{BaseSelect} WHERE c.IsArchived = 0 ORDER BY c.CompanyName");
     }
 
     public async Task<IEnumerable<ClientProfile>> GetByAssignedStaffIdAsync(int staffUserId)
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryAsync<ClientProfile>(
-            $"{BaseSelect} WHERE c.AssignedStaffId = @StaffUserId ORDER BY c.CompanyName",
+            $"{BaseSelect} WHERE c.AssignedStaffId = @StaffUserId AND c.IsArchived = 0 ORDER BY c.CompanyName",
             new { StaffUserId = staffUserId });
     }
 
@@ -72,6 +72,30 @@ public class ClientRepository : IClientRepository
             SELECT CAST(SCOPE_IDENTITY() AS INT);
             """;
         return await conn.ExecuteScalarAsync<int>(sql, client);
+    }
+
+    public async Task UpdateAsync(ClientProfile client)
+    {
+        using var conn = _db.CreateConnection();
+        const string sql = """
+            UPDATE dbo.Clients
+            SET CompanyName = @CompanyName,
+                TinNumber = @TinNumber,
+                RdoCode = @RdoCode,
+                Industry = @Industry,
+                BusinessAddress = @BusinessAddress,
+                ContactPerson = @ContactPerson,
+                ContactEmail = @ContactEmail,
+                ContactPhone = @ContactPhone,
+                TaxClassification = @TaxClassification,
+                AssignedStaffId = @AssignedStaffId,
+                AssignedAdminId = @AssignedAdminId,
+                ComplianceRate = @ComplianceRate,
+                Status = @Status,
+                UpdatedAt = SYSUTCDATETIME()
+            WHERE Id = @Id
+            """;
+        await conn.ExecuteAsync(sql, client);
     }
 
     public async Task AssignStaffAsync(int clientId, int? staffUserId)

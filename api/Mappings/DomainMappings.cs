@@ -1,6 +1,10 @@
+using System.Text.Json;
+using DoubleV.Api.DTOs.Archive;
 using DoubleV.Api.DTOs.Auth;
 using DoubleV.Api.DTOs.Clients;
 using DoubleV.Api.DTOs.Compliance;
+using DoubleV.Api.DTOs.Notifications;
+using DoubleV.Api.DTOs.Profile;
 using DoubleV.Api.DTOs.Users;
 using DoubleV.Api.Models;
 
@@ -140,5 +144,51 @@ public static class DomainMappings
         Details = log.Details,
         IpAddress = log.IpAddress,
         CreatedAt = log.CreatedAt
+    };
+
+    public static NotificationDto ToDto(this Notification item) => new()
+    {
+        Id = item.Id,
+        Title = item.Title,
+        Message = item.Message,
+        Category = item.Category,
+        IsRead = item.IsRead,
+        ReadAt = item.ReadAt,
+        CreatedAt = item.CreatedAt
+    };
+
+    public static ProfileChangeRequestDto ToDto(this ProfileChangeRequest req)
+    {
+        var current = JsonSerializer.Deserialize<Dictionary<string, string?>>(req.CurrentValuesJson) ?? new();
+        var proposed = JsonSerializer.Deserialize<Dictionary<string, string?>>(req.ProposedValuesJson) ?? new();
+
+        return new ProfileChangeRequestDto
+        {
+            Id = req.Id,
+            RequesterUserId = req.RequesterUserId,
+            RequesterName = req.RequesterName,
+            RequesterEmail = req.RequesterEmail,
+            RequesterRole = req.RequesterRole,
+            TargetClientId = req.TargetClientId,
+            CompanyName = req.CompanyName,
+            CurrentValues = current,
+            ProposedValues = proposed,
+            Status = req.Status,
+            ReviewerName = req.ReviewerName,
+            ReviewNotes = req.ReviewNotes,
+            CreatedAt = req.CreatedAt,
+            ReviewedAt = req.ReviewedAt
+        };
+    }
+
+    public static ArchivedRecordDto ToDto(this ArchivedRecord rec) => new()
+    {
+        EntityType = rec.EntityType,
+        EntityId = rec.EntityId,
+        Title = rec.Title,
+        Subtitle = rec.Subtitle,
+        ArchivedAt = rec.ArchivedAt,
+        ArchivedByName = rec.ArchivedByName,
+        ArchiveReason = rec.ArchiveReason
     };
 }

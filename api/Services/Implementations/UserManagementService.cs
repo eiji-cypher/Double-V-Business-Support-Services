@@ -93,6 +93,48 @@ public class UserManagementService : IUserManagementService
         return created!.ToUserSummaryDto();
     }
 
+    public async Task<UserSummaryDto> UpdateUserAsync(int targetUserId, UpdateUserDto dto, int actorUserId, string actorEmail, string actorRole)
+    {
+        var user = await _userRepository.GetByIdAsync(targetUserId)
+            ?? throw new AppException("User account not found.", StatusCodes.Status404NotFound);
+
+        var roleId = await _userRepository.GetRoleIdByNameAsync(dto.Role)
+            ?? throw new AppException($"Invalid role '{dto.Role}'.", StatusCodes.Status400BadRequest);
+
+        var initials = string.Concat(dto.FullName
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Take(2)
+            .Select(p => char.ToUpperInvariant(p[0])));
+
+        user.RoleId = roleId;
+        user.Email = dto.Email.Trim();
+        user.FullName = dto.FullName.Trim();
+        user.Phone = dto.Phone?.Trim();
+        user.Department = dto.Department?.Trim();
+        user.AvatarInitials = string.IsNullOrWhiteSpace(initials) ? "DV" : initials;
+        user.IsActive = dto.IsActive;
+        if (!string.IsNullOrWhiteSpace(dto.NewPassword))
+        {
+            user.PasswordHash = PasswordHasher.Hash(dto.NewPassword);
+        }
+
+        await _userRepository.UpdateAsync(user);
+
+        await _auditLogRepository.AddAsync(new AuditLog
+        {
+            UserId = actorUserId,
+            UserEmail = actorEmail,
+            UserRole = actorRole,
+            Action = "SuperAdminUpdateUser",
+            EntityName = "Users",
+            EntityId = targetUserId.ToString(),
+            Details = $"Updated user #{targetUserId} ({user.Email}, role: {dto.Role})."
+        });
+
+        var refreshed = await _userRepository.GetByIdAsync(targetUserId);
+        return refreshed!.ToUserSummaryDto();
+    }
+
     public async Task ToggleUserActiveAsync(int targetUserId, bool isActive, int actorUserId, string actorEmail, string actorRole)
     {
         if (targetUserId == actorUserId && !isActive)
@@ -127,6 +169,42 @@ public class UserManagementService : IUserManagementService
         }
 
         return (await _clientRepository.GetAllAsync()).Select(c => c.ToClientSummaryDto());
+    }
+
+    public async Task<ClientSummaryDto> UpdateClientAsync(int clientId, UpdateClientDto dto, int actorUserId, string actorEmail, string actorRole)
+    {
+        var client = await _clientRepository.GetByIdAsync(clientId)
+            ?? throw new AppException("Client organization not found.", StatusCodes.Status404NotFound);
+
+        client.CompanyName = string.IsNullOrWhiteSpace(dto.CompanyName) ? client.CompanyName : dto.CompanyName.Trim();
+        client.TinNumber = string.IsNullOrWhiteSpace(dto.TinNumber) ? client.TinNumber : dto.TinNumber.Trim();
+        client.RdoCode = string.IsNullOrWhiteSpace(dto.RdoCode) ? client.RdoCode : dto.RdoCode.Trim();
+        client.Industry = dto.Industry?.Trim();
+        client.BusinessAddress = dto.BusinessAddress?.Trim();
+        client.ContactPerson = dto.ContactPerson?.Trim();
+        client.ContactEmail = dto.ContactEmail?.Trim();
+        client.ContactPhone = dto.ContactPhone?.Trim();
+        client.TaxClassification = string.IsNullOrWhiteSpace(dto.TaxClassification) ? client.TaxClassification : dto.TaxClassification.Trim();
+        client.AssignedStaffId = dto.AssignedStaffId;
+        client.AssignedAdminId = dto.AssignedAdminId;
+        client.ComplianceRate = dto.ComplianceRate;
+        client.Status = string.IsNullOrWhiteSpace(dto.Status) ? client.Status : dto.Status.Trim();
+
+        await _clientRepository.UpdateAsync(client);
+
+        await _auditLogRepository.AddAsync(new AuditLog
+        {
+            UserId = actorUserId,
+            UserEmail = actorEmail,
+            UserRole = actorRole,
+            Action = "SuperAdminUpdateClient",
+            EntityName = "Clients",
+            EntityId = clientId.ToString(),
+            Details = $"Updated client '{client.CompanyName}' (TIN {client.TinNumber})."
+        });
+
+        var refreshed = await _clientRepository.GetByIdAsync(clientId);
+        return refreshed!.ToClientSummaryDto();
     }
 
     public async Task AssignStaffToClientAsync(int clientId, int? staffUserId, int actorUserId, string actorEmail, string actorRole)

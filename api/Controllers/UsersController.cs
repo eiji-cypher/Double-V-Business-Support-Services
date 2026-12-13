@@ -34,6 +34,14 @@ public class UsersController : ControllerBase
         return Ok(ApiResponse<UserSummaryDto>.Ok(created, "User account created."));
     }
 
+    [HttpPut("{userId:int}")]
+    [Authorize(Roles = Roles.SuperAdmin)]
+    public async Task<ActionResult<ApiResponse<UserSummaryDto>>> UpdateUser(int userId, [FromBody] UpdateUserDto dto)
+    {
+        var updated = await _userService.UpdateUserAsync(userId, dto, User.GetUserId(), User.GetUserEmail(), User.GetUserRole());
+        return Ok(ApiResponse<UserSummaryDto>.Ok(updated, "User account updated."));
+    }
+
     [HttpPatch("{userId:int}/status")]
     [Authorize(Roles = Roles.SuperAdmin)]
     public async Task<ActionResult<ApiResponse<object>>> ToggleStatus(int userId, [FromBody] ToggleUserStatusDto dto)

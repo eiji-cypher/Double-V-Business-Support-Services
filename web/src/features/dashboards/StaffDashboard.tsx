@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
   Building2,
   CheckCircle2,
   ClipboardList,
@@ -10,25 +11,39 @@ import {
   Plus,
 } from 'lucide-react';
 import { api } from '../../services/api';
-import type { StaffDashboardData } from '../../types';
+import type { ClientDocument, StaffDashboardData, TaxFiling } from '../../types';
 import { KpiCard } from '../../design-system/components/KpiCard';
 import { SurfaceCard } from '../../design-system/components/SurfaceCard';
 import { StatusBadge } from '../../design-system/components/StatusBadge';
 import { Modal } from '../../design-system/components/Modal';
+import { ConfirmDialog } from '../../design-system/components/ConfirmDialog';
 import { formatDateShort, formatPeso } from '../../utils/format';
 
 interface StaffDashboardProps {
   userName: string;
   onNavigateTab: (tabId: string) => void;
+  onDataChanged?: () => void;
 }
 
-export const StaffDashboard: React.FC<StaffDashboardProps> = ({ userName, onNavigateTab }) => {
+export const StaffDashboard: React.FC<StaffDashboardProps> = ({
+  userName,
+  onNavigateTab,
+  onDataChanged,
+}) => {
   const [data, setData] = useState<StaffDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<number>(0);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskDueDate, setTaskDueDate] = useState('2026-07-24');
+
+  const [confirmAction, setConfirmAction] = useState<
+    | { kind: 'filingStatus'; filing: TaxFiling; status: string }
+    | { kind: 'docStatus'; doc: ClientDocument; status: string }
+    | { kind: 'archiveDoc'; doc: ClientDocument }
+    | null
+  >(null);
+  const [busy, setBusy] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -47,14 +62,27 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ userName, onNavi
     load();
   }, []);
 
-  const handleFilingStatus = async (filingId: number, status: string) => {
-    await api.updateFilingStatus(filingId, { status });
-    await load();
-  };
-
-  const handleDocStatus = async (docId: number, status: string) => {
-    await api.updateDocumentStatus(docId, status);
-    await load();
+  const handleConfirm = async (reason?: string) => {
+    if (!confirmAction) return;
+    setBusy(true);
+    try {
+      if (confirmAction.kind === 'filingStatus') {
+        await api.updateFilingStatus(confirmAction.filing.id, { status: confirmAction.status });
+      } else if (confirmAction.kind === 'docStatus') {
+        await api.updateDocumentStatus(confirmAction.doc.id, confirmAction.status);
+      } else if (confirmAction.kind === 'archiveDoc') {
+        await api.archiveItem({
+          entityType: 'ClientDocument',
+          entityId: confirmAction.doc.id,
+          reason,
+        });
+      }
+      setConfirmAction(null);
+      await load();
+      onDataChanged?.();
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleCreateTask = async (e: React.FormEvent) => {
@@ -70,6 +98,7 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ userName, onNavi
     setTaskTitle('');
     setTaskModalOpen(false);
     await load();
+    onDataChanged?.();
   };
 
   if (loading || !data) {
@@ -173,14 +202,22 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ userName, onNavi
                   <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                     <button
                       type="button"
-                      onClick={() => handleFilingStatus(f.id, 'In Review')}
+                      onClick={() =>
+                        setConfirmAction({ kind: 'filingStatus', filing: f, status: 'In Review' })
+                      }
                       className="px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold"
                     >
                       Send for Approval
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleFilingStatus(f.id, 'Action Required')}
+                      onClick={() =>
+                        setConfirmAction({
+                          kind: 'filingStatus',
+                          filing: f,
+                          status: 'Action Required',
+                        })
+                      }
                       className="px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
                     >
                       Flag
@@ -249,20 +286,30 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ userName, onNavi
                 <td className="py-3 px-3">
                   <StatusBadge label={doc.status} />
                 </td>
-                <td className="py-3 px-4 text-right space-x-1.5">
+                <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
                   <button
                     type="button"
-                    onClick={() => handleDocStatus(doc.id, 'Verified')}
+                    onClick={() => setConfirmAction({ kind: 'docStatus', doc, status: 'Verified' })}
                     className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-semibold"
                   >
                     Verify
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDocStatus(doc.id, 'Needs Revision')}
+                    onClick={() =>
+                      setConfirmAction({ kind: 'docStatus', doc, status: 'Needs Revision' })
+                    }
                     className="px-2.5 py-1 rounded-md bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold"
                   >
                     Request Revision
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmAction({ kind: 'archiveDoc', doc })}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
+                  >
+                    <Archive className="w-3 h-3" />
+                    Archive
                   </button>
                 </td>
               </tr>
@@ -332,6 +379,46 @@ export const StaffDashboard: React.FC<StaffDashboardProps> = ({ userName, onNavi
           </div>
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={Boolean(confirmAction)}
+        tone={
+          confirmAction?.kind === 'archiveDoc'
+            ? 'danger'
+            : confirmAction?.kind === 'filingStatus' && confirmAction.status === 'Action Required'
+              ? 'warning'
+              : 'primary'
+        }
+        title={
+          confirmAction?.kind === 'archiveDoc'
+            ? `Are you sure you want to archive "${confirmAction.doc.fileName}"?`
+            : confirmAction?.kind === 'docStatus'
+              ? `Mark "${confirmAction.doc.fileName}" as ${confirmAction.status}?`
+              : confirmAction?.kind === 'filingStatus'
+                ? `Update ${confirmAction.filing.formCode} to "${confirmAction.status}"?`
+                : ''
+        }
+        message={
+          confirmAction?.kind === 'archiveDoc'
+            ? 'This document will be removed from the active vault.'
+            : confirmAction?.kind === 'docStatus'
+              ? 'Please double-check the document status before updating it for the client.'
+              : 'Confirm that you want to move this BIR filing to the next workflow stage.'
+        }
+        safetyNote={
+          confirmAction?.kind === 'archiveDoc'
+            ? 'This document is safely archived and can be restored anytime by Admin or SuperAdmin in the Archive & Recovery Center.'
+            : undefined
+        }
+        confirmLabel={
+          confirmAction?.kind === 'archiveDoc' ? 'Yes, Archive Document' : 'Yes, Confirm Update'
+        }
+        requireDoubleCheck={confirmAction?.kind === 'archiveDoc'}
+        showReasonInput={confirmAction?.kind === 'archiveDoc'}
+        busy={busy}
+        onConfirm={handleConfirm}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 };

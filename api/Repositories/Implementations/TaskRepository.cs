@@ -28,7 +28,7 @@ public class TaskRepository : ITaskRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryAsync<ComplianceTask>(
-            $"{BaseSelect} WHERE t.ClientId = @ClientId ORDER BY t.IsCompleted ASC, t.DueDate ASC",
+            $"{BaseSelect} WHERE t.ClientId = @ClientId AND t.IsArchived = 0 ORDER BY t.IsCompleted ASC, t.DueDate ASC",
             new { ClientId = clientId });
     }
 
@@ -36,7 +36,7 @@ public class TaskRepository : ITaskRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryAsync<ComplianceTask>(
-            $"{BaseSelect} WHERE c.AssignedStaffId = @StaffUserId OR t.AssignedToUserId = @StaffUserId ORDER BY t.IsCompleted ASC, t.DueDate ASC",
+            $"{BaseSelect} WHERE (c.AssignedStaffId = @StaffUserId OR t.AssignedToUserId = @StaffUserId) AND t.IsArchived = 0 AND c.IsArchived = 0 ORDER BY t.IsCompleted ASC, t.DueDate ASC",
             new { StaffUserId = staffUserId });
     }
 
@@ -44,7 +44,7 @@ public class TaskRepository : ITaskRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryAsync<ComplianceTask>(
-            $"{BaseSelect} ORDER BY t.IsCompleted ASC, t.DueDate ASC");
+            $"{BaseSelect} WHERE t.IsArchived = 0 ORDER BY t.IsCompleted ASC, t.DueDate ASC");
     }
 
     public async Task<ComplianceTask?> GetByIdAsync(int id)

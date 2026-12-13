@@ -9,6 +9,7 @@ public interface IClientRepository
     Task<IEnumerable<ClientProfile>> GetAllAsync();
     Task<IEnumerable<ClientProfile>> GetByAssignedStaffIdAsync(int staffUserId);
     Task<int> CreateAsync(ClientProfile client);
+    Task UpdateAsync(ClientProfile client);
     Task AssignStaffAsync(int clientId, int? staffUserId);
     Task<IEnumerable<ComplianceTimelineItem>> GetTimelineAsync(int clientId, int fiscalYear);
 }

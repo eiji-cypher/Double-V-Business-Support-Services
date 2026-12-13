@@ -17,7 +17,10 @@ export interface NavItem {
     | 'users'
     | 'forms'
     | 'audit'
-    | 'approvals';
+    | 'approvals'
+    | 'profileApprovals'
+    | 'archive'
+    | 'settings';
 }
 
 export interface RolePortalConfig {
@@ -51,6 +54,7 @@ export const ROLE_PORTAL_CONFIG: Record<UserRole, RolePortalConfig> = {
       { id: 'calendar', label: 'Tax Calendar', icon: 'calendar' },
       { id: 'reports', label: 'Reports', icon: 'reports' },
       { id: 'profile', label: 'Client Profile', icon: 'profile' },
+      { id: 'settings', label: 'Account Settings', icon: 'settings' },
       { id: 'support', label: 'Support', icon: 'support' },
     ],
   },
@@ -73,6 +77,7 @@ export const ROLE_PORTAL_CONFIG: Record<UserRole, RolePortalConfig> = {
       { id: 'documents', label: 'Client Documents', icon: 'documents' },
       { id: 'tasks', label: 'Tasks & Requests', icon: 'tasks' },
       { id: 'calendar', label: 'Tax Calendar', icon: 'calendar' },
+      { id: 'settings', label: 'Account Settings', icon: 'settings' },
     ],
   },
   Admin: {
@@ -83,18 +88,21 @@ export const ROLE_PORTAL_CONFIG: Record<UserRole, RolePortalConfig> = {
       { id: 'dashboard', label: 'Overview' },
       { id: 'clients', label: 'Clients' },
       { id: 'submissions', label: 'Approvals & Filings' },
-      { id: 'tasks', label: 'Tasks & Escalations' },
-      { id: 'documents', label: 'Documents' },
+      { id: 'profile-approvals', label: 'Profile Approvals' },
+      { id: 'archive', label: 'Archive & Recovery' },
       { id: 'calendar', label: 'Tax Calendar' },
     ],
     sidebarItems: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
       { id: 'clients', label: 'Client Directory', icon: 'clients' },
       { id: 'submissions', label: 'Approvals & Filings', icon: 'approvals' },
+      { id: 'profile-approvals', label: 'Profile Approvals', icon: 'profileApprovals' },
       { id: 'tasks', label: 'Tasks & Escalations', icon: 'tasks' },
       { id: 'documents', label: 'Document Vault', icon: 'documents' },
+      { id: 'archive', label: 'Archive & Recovery', icon: 'archive' },
       { id: 'calendar', label: 'BIR Tax Calendar', icon: 'calendar' },
       { id: 'users', label: 'Staff & Team', icon: 'users' },
+      { id: 'settings', label: 'Account Settings', icon: 'settings' },
     ],
   },
   SuperAdmin: {
@@ -105,18 +113,23 @@ export const ROLE_PORTAL_CONFIG: Record<UserRole, RolePortalConfig> = {
       { id: 'dashboard', label: 'Executive Home' },
       { id: 'users', label: 'Users & Roles' },
       { id: 'clients', label: 'All Clients' },
-      { id: 'submissions', label: 'All Filings' },
-      { id: 'forms', label: 'BIR Form Catalog' },
+      { id: 'profile-approvals', label: 'Profile Approvals' },
+      { id: 'archive', label: 'Archive & Recovery' },
       { id: 'audit', label: 'Audit Logs' },
     ],
     sidebarItems: [
       { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
       { id: 'users', label: 'User Management', icon: 'users' },
       { id: 'clients', label: 'Client Organizations', icon: 'clients' },
+      { id: 'profile-approvals', label: 'Profile Approvals', icon: 'profileApprovals' },
       { id: 'submissions', label: 'Firm Tax Filings', icon: 'submissions' },
+      { id: 'documents', label: 'Document Vault', icon: 'documents' },
+      { id: 'tasks', label: 'Tasks & Requests', icon: 'tasks' },
       { id: 'forms', label: 'BIR Form Templates', icon: 'forms' },
+      { id: 'archive', label: 'Archive & Recovery', icon: 'archive' },
       { id: 'audit', label: 'Security Audit Logs', icon: 'audit' },
       { id: 'calendar', label: 'BIR Tax Calendar', icon: 'calendar' },
+      { id: 'settings', label: 'Account Settings', icon: 'settings' },
     ],
   },
 };

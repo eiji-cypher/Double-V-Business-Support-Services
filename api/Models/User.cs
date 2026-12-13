@@ -12,6 +12,7 @@ public class User
     public string? Department { get; set; }
     public string AvatarInitials { get; set; } = "DV";
     public bool IsActive { get; set; } = true;
+    public bool IsArchived { get; set; }
     public DateTime? LastLoginAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

@@ -96,12 +96,18 @@ builder.Services.AddScoped<ITaxFilingRepository, TaxFilingRepository>();
 builder.Services.AddScoped<ITaskRepository, TaskRepository>();
 builder.Services.AddScoped<IDocumentRepository, DocumentRepository>();
 builder.Services.AddScoped<IAuditLogRepository, AuditLogRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<IProfileChangeRepository, ProfileChangeRepository>();
+builder.Services.AddScoped<IArchiveRepository, ArchiveRepository>();
 
 // Services
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IComplianceService, ComplianceService>();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<IProfileSettingsService, ProfileSettingsService>();
+builder.Services.AddScoped<IArchiveService, ArchiveService>();
 
 var app = builder.Build();
 

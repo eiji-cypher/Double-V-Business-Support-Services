@@ -16,7 +16,7 @@ public class UserRepository : IUserRepository
 
     private const string BaseSelect = """
         SELECT u.Id, u.RoleId, r.Name AS RoleName, u.Email, u.PasswordHash, u.FullName,
-               u.Phone, u.Department, u.AvatarInitials, u.IsActive, u.LastLoginAt,
+               u.Phone, u.Department, u.AvatarInitials, u.IsActive, u.IsArchived, u.LastLoginAt,
                u.CreatedAt, u.UpdatedAt
         FROM dbo.Users u
         INNER JOIN dbo.Roles r ON r.Id = u.RoleId
@@ -26,7 +26,7 @@ public class UserRepository : IUserRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<User>(
-            $"{BaseSelect} WHERE LOWER(u.Email) = LOWER(@Email)",
+            $"{BaseSelect} WHERE LOWER(u.Email) = LOWER(@Email) AND u.IsArchived = 0",
             new { Email = email });
     }
 
@@ -43,11 +43,11 @@ public class UserRepository : IUserRepository
         using var conn = _db.CreateConnection();
         if (string.IsNullOrWhiteSpace(roleFilter))
         {
-            return await conn.QueryAsync<User>($"{BaseSelect} ORDER BY u.RoleId, u.FullName");
+            return await conn.QueryAsync<User>($"{BaseSelect} WHERE u.IsArchived = 0 ORDER BY u.RoleId, u.FullName");
         }
 
         return await conn.QueryAsync<User>(
-            $"{BaseSelect} WHERE r.Name = @RoleName ORDER BY u.FullName",
+            $"{BaseSelect} WHERE u.IsArchived = 0 AND r.Name = @RoleName ORDER BY u.FullName",
             new { RoleName = roleFilter });
     }
 
@@ -68,6 +68,25 @@ public class UserRepository : IUserRepository
             SELECT CAST(SCOPE_IDENTITY() AS INT);
             """;
         return await conn.ExecuteScalarAsync<int>(sql, user);
+    }
+
+    public async Task UpdateAsync(User user)
+    {
+        using var conn = _db.CreateConnection();
+        const string sql = """
+            UPDATE dbo.Users
+            SET RoleId = @RoleId,
+                Email = @Email,
+                PasswordHash = @PasswordHash,
+                FullName = @FullName,
+                Phone = @Phone,
+                Department = @Department,
+                AvatarInitials = @AvatarInitials,
+                IsActive = @IsActive,
+                UpdatedAt = SYSUTCDATETIME()
+            WHERE Id = @Id
+            """;
+        await conn.ExecuteAsync(sql, user);
     }
 
     public async Task UpdateLastLoginAsync(int userId)

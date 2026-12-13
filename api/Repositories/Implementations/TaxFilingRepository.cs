@@ -20,6 +20,7 @@ public class TaxFilingRepository : ITaxFilingRepository
         const string sql = """
             SELECT * FROM dbo.vw_TaxFilingDetails
             WHERE ClientId = @ClientId
+              AND IsArchived = 0
               AND (@FiscalYear IS NULL OR FiscalYear = @FiscalYear)
             ORDER BY DueDate ASC, Id DESC
             """;
@@ -34,6 +35,8 @@ public class TaxFilingRepository : ITaxFilingRepository
             FROM dbo.vw_TaxFilingDetails v
             INNER JOIN dbo.Clients c ON c.Id = v.ClientId
             WHERE c.AssignedStaffId = @StaffUserId
+              AND c.IsArchived = 0
+              AND v.IsArchived = 0
               AND (@FiscalYear IS NULL OR v.FiscalYear = @FiscalYear)
             ORDER BY v.DueDate ASC
             """;
@@ -45,7 +48,8 @@ public class TaxFilingRepository : ITaxFilingRepository
         using var conn = _db.CreateConnection();
         const string sql = """
             SELECT * FROM dbo.vw_TaxFilingDetails
-            WHERE (@FiscalYear IS NULL OR FiscalYear = @FiscalYear)
+            WHERE IsArchived = 0
+              AND (@FiscalYear IS NULL OR FiscalYear = @FiscalYear)
               AND (@Status IS NULL OR Status = @Status)
             ORDER BY DueDate ASC
             """;

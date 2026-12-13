@@ -26,6 +26,14 @@ public class ClientsController : ControllerBase
         return Ok(ApiResponse<IEnumerable<ClientSummaryDto>>.Ok(clients));
     }
 
+    [HttpPut("{clientId:int}")]
+    [Authorize(Roles = Roles.SuperAdmin)]
+    public async Task<ActionResult<ApiResponse<ClientSummaryDto>>> UpdateClient(int clientId, [FromBody] UpdateClientDto dto)
+    {
+        var updated = await _userService.UpdateClientAsync(clientId, dto, User.GetUserId(), User.GetUserEmail(), User.GetUserRole());
+        return Ok(ApiResponse<ClientSummaryDto>.Ok(updated, "Client organization updated."));
+    }
+
     [HttpPatch("{clientId:int}/assign-staff")]
     [Authorize(Roles = Roles.AdminOrSuperAdmin)]
     public async Task<ActionResult<ApiResponse<object>>> AssignStaff(int clientId, [FromBody] AssignStaffDto dto)
