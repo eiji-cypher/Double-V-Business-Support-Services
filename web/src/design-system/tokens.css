@@ -1,0 +1,53 @@
+/* ============================================================================
+ * Double V Business Support Services — Flexible Design Token System
+ * ----------------------------------------------------------------------------
+ * Swap or import external themes/designs by adding a [data-theme="..."] block
+ * or overriding these CSS custom properties without touching feature logic.
+ * ========================================================================== */
+
+:root,
+[data-theme='doublev-classic'] {
+  /* Core Brand Palette (Matches Sample UI) */
+  --dv-brand-navy: #1c355e;
+  --dv-brand-navy-dark: #102446;
+  --dv-brand-navy-light: #2b4c7e;
+  --dv-brand-indigo: #4f46e5;
+  --dv-brand-lavender: #ede9fe;
+
+  /* Surface & Neutrals */
+  --dv-surface-canvas: #f4f6fa;
+  --dv-surface-card: #ffffff;
+  --dv-surface-sidebar: #f8f9fc;
+  --dv-border-subtle: #e5eaf2;
+  --dv-text-primary: #16243b;
+  --dv-text-muted: #5f6f86;
+
+  /* KPI Card Palettes (Matching 5-card Client Portal row) */
+  --dv-kpi-navy-bg: linear-gradient(135deg, #1b3664 0%, #24477d 100%);
+  --dv-kpi-green-bg: #e7f6ec;
+  --dv-kpi-green-fg: #1d6b3c;
+  --dv-kpi-amber-bg: #fef7e0;
+  --dv-kpi-amber-fg: #946308;
+  --dv-kpi-red-bg: #fdebec;
+  --dv-kpi-red-fg: #a3262e;
+  --dv-kpi-lavender-bg: #efeafd;
+  --dv-kpi-lavender-fg: #48329e;
+
+  /* Radii & Spacing */
+  --dv-radius-card: 0.75rem;
+  --dv-radius-button: 0.5rem;
+}
+
+/* Optional alternate preset showing how easy it is to import/switch designs */
+[data-theme='doublev-executive'] {
+  --dv-brand-navy: #0f172a;
+  --dv-brand-navy-dark: #020617;
+  --dv-brand-navy-light: #1e293b;
+  --dv-brand-indigo: #2563eb;
+  --dv-brand-lavender: #dbeafe;
+  --dv-surface-canvas: #f1f5f9;
+  --dv-surface-card: #ffffff;
+  --dv-surface-sidebar: #ffffff;
+  --dv-border-subtle: #e2e8f0;
+  --dv-kpi-navy-bg: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+}
