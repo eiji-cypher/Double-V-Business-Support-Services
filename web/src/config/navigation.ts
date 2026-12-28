@@ -1,135 +1,119 @@
 import type { UserRole } from '../types';
 
+export type NavIconKey =
+  | 'dashboard'
+  | 'compliance'
+  | 'submissions'
+  | 'documents'
+  | 'tasks'
+  | 'calendar'
+  | 'reports'
+  | 'profile'
+  | 'support'
+  | 'clients'
+  | 'users'
+  | 'forms'
+  | 'audit'
+  | 'approvals'
+  | 'profileApprovals'
+  | 'archive'
+  | 'settings';
+
 export interface NavItem {
   id: string;
+  path: string;
   label: string;
-  icon:
-    | 'dashboard'
-    | 'compliance'
-    | 'submissions'
-    | 'documents'
-    | 'tasks'
-    | 'calendar'
-    | 'reports'
-    | 'profile'
-    | 'support'
-    | 'clients'
-    | 'users'
-    | 'forms'
-    | 'audit'
-    | 'approvals'
-    | 'profileApprovals'
-    | 'archive'
-    | 'settings';
+  icon: NavIconKey;
+  group: 'Workspace' | 'Governance' | 'Account';
 }
 
 export interface RolePortalConfig {
-  portalTitle: string;
-  workspaceSubtitle: string;
+  workspaceLabel: string;
   brandSubtitle: string;
-  topTabs: { id: string; label: string }[];
   sidebarItems: NavItem[];
 }
 
+export const TAB_TO_PATH: Record<string, string> = {
+  dashboard: '/',
+  compliance: '/compliance',
+  submissions: '/submissions',
+  documents: '/documents',
+  tasks: '/tasks',
+  calendar: '/calendar',
+  reports: '/reports',
+  profile: '/profile',
+  clients: '/clients',
+  users: '/users',
+  forms: '/forms',
+  audit: '/audit',
+  'profile-approvals': '/approvals',
+  archive: '/archive',
+  notifications: '/notifications',
+  settings: '/settings',
+  support: '/support',
+};
+
 export const ROLE_PORTAL_CONFIG: Record<UserRole, RolePortalConfig> = {
   Client: {
-    portalTitle: 'Client Tax Compliance Portal',
-    workspaceSubtitle: 'Tax Compliance Management  |  Client Workspace',
+    workspaceLabel: 'Client workspace',
     brandSubtitle: 'Advisory & Tax Services',
-    topTabs: [
-      { id: 'dashboard', label: 'Home' },
-      { id: 'calendar', label: 'Tax Calendar' },
-      { id: 'submissions', label: 'Submissions' },
-      { id: 'documents', label: 'Documents' },
-      { id: 'tasks', label: 'Tasks' },
-      { id: 'reports', label: 'Reports' },
-      { id: 'support', label: 'Help' },
-    ],
     sidebarItems: [
-      { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-      { id: 'compliance', label: 'My Compliance', icon: 'compliance' },
-      { id: 'submissions', label: 'Submissions', icon: 'submissions' },
-      { id: 'documents', label: 'Documents', icon: 'documents' },
-      { id: 'tasks', label: 'Tasks & Requests', icon: 'tasks' },
-      { id: 'calendar', label: 'Tax Calendar', icon: 'calendar' },
-      { id: 'reports', label: 'Reports', icon: 'reports' },
-      { id: 'profile', label: 'Client Profile', icon: 'profile' },
-      { id: 'settings', label: 'Account Settings', icon: 'settings' },
-      { id: 'support', label: 'Support', icon: 'support' },
+      { id: 'dashboard', path: '/', label: 'Overview', icon: 'dashboard', group: 'Workspace' },
+      { id: 'submissions', path: '/submissions', label: 'Tax filings', icon: 'submissions', group: 'Workspace' },
+      { id: 'calendar', path: '/calendar', label: 'BIR calendar', icon: 'calendar', group: 'Workspace' },
+      { id: 'documents', path: '/documents', label: 'Documents', icon: 'documents', group: 'Workspace' },
+      { id: 'tasks', path: '/tasks', label: 'Tasks & requests', icon: 'tasks', group: 'Workspace' },
+      { id: 'reports', path: '/reports', label: 'Compliance reports', icon: 'reports', group: 'Workspace' },
+      { id: 'profile', path: '/profile', label: 'Company profile', icon: 'profile', group: 'Account' },
+      { id: 'settings', path: '/settings', label: 'Account settings', icon: 'settings', group: 'Account' },
+      { id: 'support', path: '/support', label: 'Support', icon: 'support', group: 'Account' },
     ],
   },
   Staff: {
-    portalTitle: 'Staff Tax Compliance Workbench',
-    workspaceSubtitle: 'Double V Operations  |  Compliance Officer Workspace',
-    brandSubtitle: 'Business Support Services',
-    topTabs: [
-      { id: 'dashboard', label: 'Workbench' },
-      { id: 'clients', label: 'Assigned Clients' },
-      { id: 'submissions', label: 'Filing Queue' },
-      { id: 'documents', label: 'Document Review' },
-      { id: 'tasks', label: 'Client Requests' },
-      { id: 'calendar', label: 'BIR Calendar' },
-    ],
+    workspaceLabel: 'Compliance workbench',
+    brandSubtitle: 'Tax Compliance Operations',
     sidebarItems: [
-      { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-      { id: 'clients', label: 'Assigned Clients', icon: 'clients' },
-      { id: 'submissions', label: 'BIR Filing Queue', icon: 'submissions' },
-      { id: 'documents', label: 'Client Documents', icon: 'documents' },
-      { id: 'tasks', label: 'Tasks & Requests', icon: 'tasks' },
-      { id: 'calendar', label: 'Tax Calendar', icon: 'calendar' },
-      { id: 'settings', label: 'Account Settings', icon: 'settings' },
+      { id: 'dashboard', path: '/', label: 'Workbench', icon: 'dashboard', group: 'Workspace' },
+      { id: 'clients', path: '/clients', label: 'Assigned clients', icon: 'clients', group: 'Workspace' },
+      { id: 'submissions', path: '/submissions', label: 'BIR filing queue', icon: 'submissions', group: 'Workspace' },
+      { id: 'documents', path: '/documents', label: 'Document review', icon: 'documents', group: 'Workspace' },
+      { id: 'tasks', path: '/tasks', label: 'Client requests', icon: 'tasks', group: 'Workspace' },
+      { id: 'calendar', path: '/calendar', label: 'BIR calendar', icon: 'calendar', group: 'Workspace' },
+      { id: 'settings', path: '/settings', label: 'Account settings', icon: 'settings', group: 'Account' },
     ],
   },
   Admin: {
-    portalTitle: 'Admin Tax Operations Console',
-    workspaceSubtitle: 'Double V Management  |  Admin Operations Workspace',
-    brandSubtitle: 'Business Support Services',
-    topTabs: [
-      { id: 'dashboard', label: 'Overview' },
-      { id: 'clients', label: 'Clients' },
-      { id: 'submissions', label: 'Approvals & Filings' },
-      { id: 'profile-approvals', label: 'Profile Approvals' },
-      { id: 'archive', label: 'Archive & Recovery' },
-      { id: 'calendar', label: 'Tax Calendar' },
-    ],
+    workspaceLabel: 'Admin operations',
+    brandSubtitle: 'Tax Operations Management',
     sidebarItems: [
-      { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-      { id: 'clients', label: 'Client Directory', icon: 'clients' },
-      { id: 'submissions', label: 'Approvals & Filings', icon: 'approvals' },
-      { id: 'profile-approvals', label: 'Profile Approvals', icon: 'profileApprovals' },
-      { id: 'tasks', label: 'Tasks & Escalations', icon: 'tasks' },
-      { id: 'documents', label: 'Document Vault', icon: 'documents' },
-      { id: 'archive', label: 'Archive & Recovery', icon: 'archive' },
-      { id: 'calendar', label: 'BIR Tax Calendar', icon: 'calendar' },
-      { id: 'users', label: 'Staff & Team', icon: 'users' },
-      { id: 'settings', label: 'Account Settings', icon: 'settings' },
+      { id: 'dashboard', path: '/', label: 'Operations overview', icon: 'dashboard', group: 'Workspace' },
+      { id: 'clients', path: '/clients', label: 'Client directory', icon: 'clients', group: 'Workspace' },
+      { id: 'submissions', path: '/submissions', label: 'Approvals & filings', icon: 'approvals', group: 'Workspace' },
+      { id: 'tasks', path: '/tasks', label: 'Tasks & escalations', icon: 'tasks', group: 'Workspace' },
+      { id: 'documents', path: '/documents', label: 'Document vault', icon: 'documents', group: 'Workspace' },
+      { id: 'calendar', path: '/calendar', label: 'BIR calendar', icon: 'calendar', group: 'Workspace' },
+      { id: 'profile-approvals', path: '/approvals', label: 'Profile approvals', icon: 'profileApprovals', group: 'Governance' },
+      { id: 'archive', path: '/archive', label: 'Archive & recovery', icon: 'archive', group: 'Governance' },
+      { id: 'users', path: '/users', label: 'Staff & team', icon: 'users', group: 'Governance' },
+      { id: 'settings', path: '/settings', label: 'Account settings', icon: 'settings', group: 'Account' },
     ],
   },
   SuperAdmin: {
-    portalTitle: 'SuperAdmin Governance Suite',
-    workspaceSubtitle: 'Double V Business Support Services  |  Platform Administration',
+    workspaceLabel: 'Executive governance',
     brandSubtitle: 'Executive & Governance',
-    topTabs: [
-      { id: 'dashboard', label: 'Executive Home' },
-      { id: 'users', label: 'Users & Roles' },
-      { id: 'clients', label: 'All Clients' },
-      { id: 'profile-approvals', label: 'Profile Approvals' },
-      { id: 'archive', label: 'Archive & Recovery' },
-      { id: 'audit', label: 'Audit Logs' },
-    ],
     sidebarItems: [
-      { id: 'dashboard', label: 'Dashboard', icon: 'dashboard' },
-      { id: 'users', label: 'User Management', icon: 'users' },
-      { id: 'clients', label: 'Client Organizations', icon: 'clients' },
-      { id: 'profile-approvals', label: 'Profile Approvals', icon: 'profileApprovals' },
-      { id: 'submissions', label: 'Firm Tax Filings', icon: 'submissions' },
-      { id: 'documents', label: 'Document Vault', icon: 'documents' },
-      { id: 'tasks', label: 'Tasks & Requests', icon: 'tasks' },
-      { id: 'forms', label: 'BIR Form Templates', icon: 'forms' },
-      { id: 'archive', label: 'Archive & Recovery', icon: 'archive' },
-      { id: 'audit', label: 'Security Audit Logs', icon: 'audit' },
-      { id: 'calendar', label: 'BIR Tax Calendar', icon: 'calendar' },
-      { id: 'settings', label: 'Account Settings', icon: 'settings' },
+      { id: 'dashboard', path: '/', label: 'Governance overview', icon: 'dashboard', group: 'Workspace' },
+      { id: 'clients', path: '/clients', label: 'Client organizations', icon: 'clients', group: 'Workspace' },
+      { id: 'submissions', path: '/submissions', label: 'Firm tax filings', icon: 'submissions', group: 'Workspace' },
+      { id: 'documents', path: '/documents', label: 'Document vault', icon: 'documents', group: 'Workspace' },
+      { id: 'tasks', path: '/tasks', label: 'Tasks & requests', icon: 'tasks', group: 'Workspace' },
+      { id: 'calendar', path: '/calendar', label: 'BIR calendar', icon: 'calendar', group: 'Workspace' },
+      { id: 'users', path: '/users', label: 'User management', icon: 'users', group: 'Governance' },
+      { id: 'profile-approvals', path: '/approvals', label: 'Profile approvals', icon: 'profileApprovals', group: 'Governance' },
+      { id: 'forms', path: '/forms', label: 'BIR form catalog', icon: 'forms', group: 'Governance' },
+      { id: 'archive', path: '/archive', label: 'Archive & recovery', icon: 'archive', group: 'Governance' },
+      { id: 'audit', path: '/audit', label: 'Security audit logs', icon: 'audit', group: 'Governance' },
+      { id: 'settings', path: '/settings', label: 'Account settings', icon: 'settings', group: 'Account' },
     ],
   },
 };

@@ -1,510 +1,594 @@
-import React, { useEffect, useState } from 'react';
-import {
-  AlertTriangle,
-  Archive,
-  Building2,
-  CalendarCheck,
-  CheckCircle2,
-  ClipboardCheck,
-  Clock,
-  FileText,
-  Plus,
-  UserCheck,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Archive, Plus } from 'lucide-react';
 import { api } from '../../services/api';
-import type { AdminDashboardData, ClientSummary, TaxFiling, TaxFormType } from '../../types';
+import type { AdminDashboardData, TaxFormType } from '../../types';
 import { KpiCard } from '../../design-system/components/KpiCard';
 import { SurfaceCard } from '../../design-system/components/SurfaceCard';
 import { StatusBadge } from '../../design-system/components/StatusBadge';
 import { Modal } from '../../design-system/components/Modal';
 import { ConfirmDialog } from '../../design-system/components/ConfirmDialog';
-import { formatDateShort, formatPeso } from '../../utils/format';
+import { Button } from '../../design-system/components/Button';
+import { FormField, inputBaseClass } from '../../design-system/components/FormField';
+import { EmptyState, ErrorState, LoadingState } from '../../design-system/components/DataState';
+import { useToast } from '../../context/ToastContext';
+import {
+  formatComplianceRate,
+  formatDateShort,
+  formatPeso,
+  getCurrentFiscalYear,
+} from '../../utils/format';
 
 interface AdminDashboardProps {
   userName: string;
-  onNavigateTab: (tabId: string) => void;
+  searchQuery: string;
+  onNavigateTab: (tab: string) => void;
   onDataChanged?: () => void;
 }
 
+type AdminConfirmAction =
+  | { kind: 'approveFiling'; filingId: number; label: string }
+  | { kind: 'assignStaff'; clientId: number; companyName: string; staffId: number | null; staffName: string }
+  | { kind: 'archiveClient'; clientId: number; companyName: string }
+  | { kind: 'archiveFiling'; filingId: number; label: string }
+  | null;
+
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   userName,
+  searchQuery,
   onNavigateTab,
   onDataChanged,
 }) => {
+  const { notify } = useToast();
+  const currentYear = getCurrentFiscalYear();
   const [data, setData] = useState<AdminDashboardData | null>(null);
-  const [taxForms, setTaxForms] = useState<TaxFormType[]>([]);
+  const [forms, setForms] = useState<TaxFormType[]>([]);
   const [pendingProfileCount, setPendingProfileCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [error, setError] = useState('');
 
-  // Create Filing form state
-  const [clientId, setClientId] = useState<number>(0);
-  const [taxFormTypeId, setTaxFormTypeId] = useState<number>(0);
-  const [periodLabel, setPeriodLabel] = useState('Q3 2026');
-  const [dueDate, setDueDate] = useState('2026-10-25');
+  const [newFilingOpen, setNewFilingOpen] = useState(false);
+  const [clientId, setClientId] = useState(0);
+  const [formTypeId, setFormTypeId] = useState(0);
+  const [periodLabel, setPeriodLabel] = useState(`Q3 ${currentYear}`);
+  const [dueDate, setDueDate] = useState(`${currentYear}-10-25`);
   const [taxDueAmount, setTaxDueAmount] = useState('0');
+  const [scheduling, setScheduling] = useState(false);
 
-  // Confirmation dialog state
-  const [confirmAction, setConfirmAction] = useState<
-    | { kind: 'approveFiling'; filing: TaxFiling }
-    | { kind: 'archiveFiling'; filing: TaxFiling }
-    | { kind: 'archiveClient'; client: ClientSummary }
-    | { kind: 'assignStaff'; client: ClientSummary; staffId: number | null; staffName: string }
-    | null
-  >(null);
-  const [busy, setBusy] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<AdminConfirmAction>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
+    setError('');
     try {
-      const [dash, forms, pendingReqs] = await Promise.all([
-        api.getAdminDashboard(2026),
+      const [dash, formList, pendingReqs] = await Promise.all([
+        api.getAdminDashboard(currentYear),
         api.getTaxForms(),
-        api.getProfileChangeRequests('Pending'),
+        api.getProfileChangeRequests('Pending').catch(() => []),
       ]);
       setData(dash);
-      setTaxForms(forms);
+      setForms(formList);
       setPendingProfileCount(pendingReqs.length);
-      if (dash.clients.length && !clientId) setClientId(dash.clients[0].id);
-      if (forms.length && !taxFormTypeId) setTaxFormTypeId(forms[0].id);
+      if (dash.clients.length) setClientId((p) => p || dash.clients[0].id);
+      if (formList.length) setFormTypeId((p) => p || formList[0].id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load admin operations overview.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentYear]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   const handleConfirm = async (reason?: string) => {
     if (!confirmAction) return;
-    setBusy(true);
+    setConfirmBusy(true);
     try {
       if (confirmAction.kind === 'approveFiling') {
-        const f = confirmAction.filing;
-        const refNo = `EFPS-2026-${String(f.id).padStart(4, '0')}-${f.formCode}`;
-        await api.updateFilingStatus(f.id, {
+        const refCode = `EFPS-${currentYear}-${String(confirmAction.filingId).padStart(4, '0')}`;
+        await api.updateFilingStatus(confirmAction.filingId, {
           status: 'Filed',
-          referenceNumber: refNo,
-          remarks: 'Approved & transmitted by Admin Operations.',
+          referenceNumber: refCode,
+          remarks: reason || 'Approved and filed by Admin Operations.',
         });
-      } else if (confirmAction.kind === 'archiveFiling') {
-        await api.archiveItem({
-          entityType: 'TaxFiling',
-          entityId: confirmAction.filing.id,
-          reason,
-        });
+        notify(`Filing approved and marked Filed (${refCode}).`, 'success');
+      } else if (confirmAction.kind === 'assignStaff') {
+        await api.assignStaff(confirmAction.clientId, confirmAction.staffId);
+        notify(`Assigned ${confirmAction.staffName} to ${confirmAction.companyName}.`, 'success');
       } else if (confirmAction.kind === 'archiveClient') {
         await api.archiveItem({
           entityType: 'Client',
-          entityId: confirmAction.client.id,
-          reason,
+          entityId: confirmAction.clientId,
+          reason: reason || 'Archived from Admin Operations',
         });
-      } else if (confirmAction.kind === 'assignStaff') {
-        await api.assignStaff(confirmAction.client.id, confirmAction.staffId);
+        notify(`Archived ${confirmAction.companyName}.`, 'success');
+      } else if (confirmAction.kind === 'archiveFiling') {
+        await api.archiveItem({
+          entityType: 'TaxFiling',
+          entityId: confirmAction.filingId,
+          reason: reason || 'Archived from Admin approval queue',
+        });
+        notify('Filing moved to archive.', 'success');
       }
       setConfirmAction(null);
       await load();
       onDataChanged?.();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Operation failed.', 'error');
     } finally {
-      setBusy(false);
+      setConfirmBusy(false);
     }
   };
 
   const handleScheduleFiling = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.createFiling({
-      clientId,
-      taxFormTypeId,
-      fiscalYear: 2026,
-      periodLabel,
-      dueDate,
-      taxDueAmount: Number(taxDueAmount) || 0,
-      status: 'Upcoming',
-      remarks: 'Scheduled by Admin Operations.',
-    });
-    setScheduleOpen(false);
-    await load();
-    onDataChanged?.();
+    if (!clientId || !formTypeId) return;
+    setScheduling(true);
+    try {
+      await api.createFiling({
+        clientId,
+        taxFormTypeId: formTypeId,
+        fiscalYear: currentYear,
+        periodLabel: periodLabel.trim(),
+        dueDate,
+        taxDueAmount: Math.max(0, Number(taxDueAmount) || 0),
+        status: 'Upcoming',
+      });
+      setNewFilingOpen(false);
+      await load();
+      onDataChanged?.();
+      notify('New BIR filing scheduled.', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to schedule filing.', 'error');
+    } finally {
+      setScheduling(false);
+    }
   };
 
-  if (loading || !data) {
-    return <div className="h-64 rounded-xl bg-slate-200/70 animate-pulse" />;
-  }
+  if (loading && !data) return <LoadingState label="Loading admin operations…" />;
+  if (error && !data) return <ErrorState message={error} onRetry={load} />;
+  if (!data) return null;
+
+  const q = searchQuery.trim().toLowerCase();
+  const clients = q
+    ? data.clients.filter((c) =>
+        `${c.companyName} ${c.tinNumber} ${c.rdoCode} ${c.assignedStaffName ?? ''}`.toLowerCase().includes(q),
+      )
+    : data.clients;
+  const approvalQueue = q
+    ? data.approvalQueue.filter((f) =>
+        `${f.companyName} ${f.formCode} ${f.formName} ${f.periodLabel} ${f.status}`.toLowerCase().includes(q),
+      )
+    : data.approvalQueue;
+  const escalatedTasks = q
+    ? data.escalatedTasks.filter((t) =>
+        `${t.title} ${t.companyName} ${t.priority}`.toLowerCase().includes(q),
+      )
+    : data.escalatedTasks;
 
   return (
-    <div className="space-y-5">
-      {/* Admin Hero Banner */}
-      <div className="dv-glass-hero rounded-xl px-6 py-5 text-white shadow-card flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6">
+      {/* Contextual Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-            Admin Operations Overview — {userName}
+          <h2 className="text-2xl font-medium tracking-tight text-ink-primary">
+            Operations overview
           </h2>
-          <p className="mt-1 text-xs sm:text-sm text-blue-100/90">
-            Oversee firm-wide client compliance rates, approve profile changes, assign staff, and
-            approve BIR returns.
+          <p className="mt-1 text-sm text-ink-secondary">
+            Managed by {userName} · oversee client compliance, staff assignments, and BIR filing approvals.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNavigateTab('profile-approvals')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold transition"
-          >
-            <UserCheck className="w-4 h-4" />
-            Profile Approvals
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={() => onNavigateTab('profile-approvals')}>
+            Profile approvals
             {pendingProfileCount > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-[#1c355e] text-[10px] font-extrabold">
+              <span className="ml-1 px-1.5 py-0.5 rounded bg-status-warningBg text-status-warning text-xs font-mono dv-num">
                 {pendingProfileCount}
               </span>
             )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setScheduleOpen(true)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white text-[#1c355e] text-xs font-bold shadow hover:bg-blue-50 transition"
-          >
-            <Plus className="w-4 h-4" />
-            Schedule BIR Filing
-          </button>
+          </Button>
+          <Button variant="primary" onClick={() => setNewFilingOpen(true)}>
+            <Plus className="w-4 h-4" strokeWidth={1.5} />
+            Schedule BIR filing
+          </Button>
         </div>
       </div>
 
-      {/* Pending Profile Change Requests Alert Banner */}
-      {pendingProfileCount > 0 && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs text-amber-900 font-medium">
-            <strong>{pendingProfileCount}</strong> Client or Staff profile update request(s) are
-            waiting for your Admin approval.
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigateTab('profile-approvals')}
-            className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition"
-          >
-            Review Now
-          </button>
-        </div>
-      )}
-
-      {/* 5 Firm Operations KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
         <KpiCard
-          variant="navy"
-          icon={<CalendarCheck className="w-7 h-7" />}
-          value={`${data.averageComplianceRate}%`}
-          label="Avg Compliance Rate"
-          sublabel={`${data.totalClients} Active Clients`}
+          tone="accent"
+          value={formatComplianceRate(data.averageComplianceRate)}
+          label="Average compliance"
+          sublabel={`${data.totalClients} active clients`}
           onClick={() => onNavigateTab('clients')}
         />
         <KpiCard
-          variant="green"
-          icon={<CheckCircle2 className="w-7 h-7" />}
+          tone="positive"
           value={data.totalFiledReturns}
-          label="Filed Returns"
-          sublabel="Firm YTD"
+          label="Filed returns"
+          sublabel={`FY ${currentYear} firm YTD`}
           onClick={() => onNavigateTab('submissions')}
         />
         <KpiCard
-          variant="amber"
-          icon={<Clock className="w-7 h-7" />}
+          tone="warning"
           value={data.pendingFilings}
-          label="Pending / In Review"
+          label="Pending & in review"
+          sublabel="Awaiting filing"
           onClick={() => onNavigateTab('submissions')}
         />
         <KpiCard
-          variant="red"
-          icon={<AlertTriangle className="w-7 h-7" />}
+          tone={data.actionRequiredFilings > 0 ? 'danger' : 'neutral'}
           value={data.actionRequiredFilings}
-          label="Action Required"
+          label="Action required"
+          sublabel="Overdue or flagged"
+          onClick={() => onNavigateTab('submissions')}
         />
         <KpiCard
-          variant="lavender"
-          icon={<FileText className="w-7 h-7" />}
+          tone="neutral"
           value={data.openClientRequests}
-          label="Open Client Requests"
+          label="Open client requests"
+          sublabel="Pending completion"
           onClick={() => onNavigateTab('tasks')}
         />
       </div>
 
-      {/* Client Portfolio & Staff Assignment */}
+      {/* Pending Profile Change Alert */}
+      {pendingProfileCount > 0 && (
+        <div className="rounded-xl border border-status-warning/25 bg-status-warningBg px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm text-ink-primary">
+            <span className="font-medium dv-num">{pendingProfileCount}</span> profile change{' '}
+            {pendingProfileCount === 1 ? 'request is' : 'requests are'} awaiting administrator approval.
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => onNavigateTab('profile-approvals')}>
+            Review queue
+          </Button>
+        </div>
+      )}
+
+      {/* Client Compliance Directory & Staff Assignments */}
       <SurfaceCard
-        title="Client Compliance Directory & Staff Assignments"
-        subtitle="Reassign compliance officers or safely archive inactive client accounts"
-        icon={<Building2 className="w-5 h-5" />}
-        bodyClassName="p-0 overflow-x-auto"
+        title="Client compliance directory"
+        subtitle="Assign compliance officers or archive inactive client organizations."
+        bodyClassName="p-0"
       >
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-50 border-b border-slate-100 text-[11px] font-bold uppercase text-slate-500">
-              <th className="py-2.5 px-4">Company</th>
-              <th className="py-2.5 px-3">TIN / RDO</th>
-              <th className="py-2.5 px-3">Compliance</th>
-              <th className="py-2.5 px-3">Status</th>
-              <th className="py-2.5 px-3">Assigned Staff</th>
-              <th className="py-2.5 px-4 text-right">Archive</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-xs">
-            {data.clients.map((c) => (
-              <tr key={c.id} className="hover:bg-slate-50/60">
-                <td className="py-3 px-4">
-                  <div className="font-bold text-slate-800">{c.companyName}</div>
-                  <div className="text-[11px] text-slate-500">{c.industry || 'Corporate Taxpayer'}</div>
-                </td>
-                <td className="py-3 px-3 text-slate-600">
-                  <div className="font-medium text-slate-700">{c.tinNumber}</div>
-                  <div className="text-[11px] text-slate-500">{c.rdoCode}</div>
-                </td>
-                <td className="py-3 px-3">
-                  <div className="font-bold text-[#1c355e]">{c.complianceRate}%</div>
-                  <div className="text-[11px] text-slate-500">
-                    {c.filedCount} filed · {c.actionRequiredCount} flagged
+        {clients.length === 0 ? (
+          <EmptyState title="No matching client organizations" />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-surface-border text-xs font-medium text-ink-muted">
+                  <th className="py-3 px-5 font-medium">Company</th>
+                  <th className="py-3 px-4 font-medium">TIN & RDO</th>
+                  <th className="py-3 px-4 font-medium text-right">Compliance</th>
+                  <th className="py-3 px-4 font-medium">Status</th>
+                  <th className="py-3 px-4 font-medium">Assigned officer</th>
+                  <th className="py-3 px-5 font-medium text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-border text-sm">
+                {clients.map((c) => (
+                  <tr key={c.id} className="hover:bg-surface-raised/60 transition-colors">
+                    <td className="py-3 px-5">
+                      <div className="font-medium text-ink-primary">{c.companyName}</div>
+                      <div className="text-xs text-ink-muted">{c.industry || 'Corporate'}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="font-mono text-xs text-ink-primary dv-num">
+                        {c.tinNumber}
+                      </div>
+                      <div className="text-xs text-ink-muted">{c.rdoCode}</div>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="font-mono text-sm font-medium text-ink-primary dv-num">
+                        {formatComplianceRate(c.complianceRate)}
+                      </div>
+                      <div className="text-xs text-ink-muted dv-num">
+                        {c.filedCount} filed · {c.actionRequiredCount} flagged
+                      </div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <StatusBadge label={c.status} />
+                    </td>
+                    <td className="py-3 px-4">
+                      <select
+                        aria-label={`Assigned officer for ${c.companyName}`}
+                        value={c.assignedStaffId ?? ''}
+                        onChange={(e) => {
+                          const nextId = e.target.value ? Number(e.target.value) : null;
+                          const staffName =
+                            data.staffMembers.find((s) => s.id === nextId)?.fullName ??
+                            'Unassigned';
+                          setConfirmAction({
+                            kind: 'assignStaff',
+                            clientId: c.id,
+                            companyName: c.companyName,
+                            staffId: nextId,
+                            staffName,
+                          });
+                        }}
+                        className="h-8 rounded-lg border border-surface-border bg-surface-card px-2.5 text-xs text-ink-primary"
+                      >
+                        <option value="">Unassigned</option>
+                        {data.staffMembers.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.fullName}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-3 px-5 text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setConfirmAction({
+                            kind: 'archiveClient',
+                            clientId: c.id,
+                            companyName: c.companyName,
+                          })
+                        }
+                      >
+                        <Archive className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        Archive
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SurfaceCard>
+
+      {/* BIR Filing Approval Queue */}
+      <SurfaceCard
+        title="BIR filing approval queue"
+        subtitle="Review prepared returns and authorize final eFPS or eBIRForms submission."
+        bodyClassName="p-0"
+      >
+        {approvalQueue.length === 0 ? (
+          <EmptyState title="No filings awaiting approval" />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-surface-border text-xs font-medium text-ink-muted">
+                  <th className="py-3 px-5 font-medium">Client</th>
+                  <th className="py-3 px-4 font-medium">Return & period</th>
+                  <th className="py-3 px-4 font-medium">Due date</th>
+                  <th className="py-3 px-4 font-medium text-right">Tax due</th>
+                  <th className="py-3 px-4 font-medium">Status</th>
+                  <th className="py-3 px-5 font-medium text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-border text-sm">
+                {approvalQueue.map((f) => (
+                  <tr key={f.id} className="hover:bg-surface-raised/60 transition-colors">
+                    <td className="py-3 px-5 font-medium text-ink-primary">{f.companyName}</td>
+                    <td className="py-3 px-4">
+                      <span className="font-mono text-xs font-medium text-brand-navy mr-1.5">
+                        {f.formCode}
+                      </span>
+                      <span className="text-ink-primary">{f.formName}</span>
+                      <span className="text-ink-muted ml-1.5">· {f.periodLabel}</span>
+                    </td>
+                    <td className="py-3 px-4 font-mono text-xs text-ink-secondary dv-num whitespace-nowrap">
+                      {formatDateShort(f.dueDate)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono text-xs text-ink-primary dv-num whitespace-nowrap">
+                      {formatPeso(f.taxDueAmount)}
+                    </td>
+                    <td className="py-3 px-4">
+                      <StatusBadge label={f.status} />
+                    </td>
+                    <td className="py-3 px-5 text-right whitespace-nowrap space-x-1.5">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() =>
+                          setConfirmAction({
+                            kind: 'approveFiling',
+                            filingId: f.id,
+                            label: `${f.companyName} — ${f.formCode} (${f.periodLabel})`,
+                          })
+                        }
+                      >
+                        Approve & file
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() =>
+                          setConfirmAction({
+                            kind: 'archiveFiling',
+                            filingId: f.id,
+                            label: `${f.companyName} — ${f.formCode} (${f.periodLabel})`,
+                          })
+                        }
+                      >
+                        Archive
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </SurfaceCard>
+
+      {/* Open Tasks & Escalations (previously fetched & unused) */}
+      <SurfaceCard
+        title="Open tasks & escalations"
+        headerRight={
+          <button
+            type="button"
+            onClick={() => onNavigateTab('tasks')}
+            className="text-xs font-medium text-brand-navy hover:underline"
+          >
+            View all tasks
+          </button>
+        }
+        bodyClassName="p-0"
+      >
+        {escalatedTasks.length === 0 ? (
+          <EmptyState title="No open escalations" />
+        ) : (
+          <ul className="divide-y divide-surface-border">
+            {escalatedTasks.slice(0, 5).map((t) => (
+              <li
+                key={t.id}
+                className="px-5 py-3 flex items-center justify-between gap-4 text-sm"
+              >
+                <div className="min-w-0">
+                  <div className="font-medium text-ink-primary truncate">{t.title}</div>
+                  <div className="text-xs text-ink-muted">
+                    {t.companyName} · {t.category} · Due {formatDateShort(t.dueDate)}
                   </div>
-                </td>
-                <td className="py-3 px-3">
-                  <StatusBadge label={c.status} />
-                </td>
-                <td className="py-3 px-3">
-                  <select
-                    value={c.assignedStaffId ?? ''}
-                    onChange={(e) => {
-                      const val = e.target.value ? Number(e.target.value) : null;
-                      const found = data.staffMembers.find((s) => s.id === val);
-                      setConfirmAction({
-                        kind: 'assignStaff',
-                        client: c,
-                        staffId: val,
-                        staffName: found?.fullName || 'Unassigned',
-                      });
-                    }}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700"
-                  >
-                    <option value="">Unassigned</option>
-                    {data.staffMembers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.fullName}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="py-3 px-4 text-right">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmAction({ kind: 'archiveClient', client: c })}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 hover:bg-rose-100 font-semibold"
-                  >
-                    <Archive className="w-3 h-3" />
-                    Archive
-                  </button>
-                </td>
-              </tr>
+                </div>
+                <StatusBadge label={t.priority} />
+              </li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+        )}
       </SurfaceCard>
 
-      {/* Filing Approval Queue */}
-      <SurfaceCard
-        title="BIR Filing Approval Queue"
-        subtitle="Review staff-prepared returns and approve final eFPS / eBIRForms filing"
-        icon={<ClipboardCheck className="w-5 h-5" />}
-        bodyClassName="p-0 overflow-x-auto"
-      >
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-50 border-b border-slate-100 text-[11px] font-bold uppercase text-slate-500">
-              <th className="py-2.5 px-4">Client</th>
-              <th className="py-2.5 px-3">Return / Period</th>
-              <th className="py-2.5 px-3">Due Date</th>
-              <th className="py-2.5 px-3">Tax Due</th>
-              <th className="py-2.5 px-3">Status</th>
-              <th className="py-2.5 px-4 text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-xs">
-            {data.approvalQueue.map((f) => (
-              <tr key={f.id} className="hover:bg-slate-50/60">
-                <td className="py-3 px-4 font-bold text-slate-800">{f.companyName}</td>
-                <td className="py-3 px-3 text-slate-700">
-                  {f.formName} ({f.formCode}) · {f.periodLabel}
-                </td>
-                <td className="py-3 px-3 text-slate-600">{formatDateShort(f.dueDate)}</td>
-                <td className="py-3 px-3 font-medium text-slate-700">
-                  {formatPeso(f.taxDueAmount)}
-                </td>
-                <td className="py-3 px-3">
-                  <StatusBadge label={f.status} />
-                </td>
-                <td className="py-3 px-4 text-right whitespace-nowrap space-x-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmAction({ kind: 'approveFiling', filing: f })}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
-                  >
-                    Approve &amp; Mark Filed
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmAction({ kind: 'archiveFiling', filing: f })}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold transition"
-                  >
-                    <Archive className="w-3 h-3" />
-                    Archive
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {!data.approvalQueue.length && (
-              <tr>
-                <td colSpan={6} className="py-6 text-center text-slate-400">
-                  All scheduled BIR filings are up to date.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </SurfaceCard>
-
+      {/* Schedule Filing Modal */}
       <Modal
-        open={scheduleOpen}
-        title="Schedule New BIR Tax Filing"
-        subtitle="Add an upcoming compliance return for a client organization."
-        onClose={() => setScheduleOpen(false)}
+        open={newFilingOpen}
+        title="Schedule BIR tax filing"
+        subtitle="Add a new statutory return to a client's compliance calendar."
+        onClose={() => setNewFilingOpen(false)}
       >
         <form onSubmit={handleScheduleFiling} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Client</label>
-            <select
-              value={clientId}
-              onChange={(e) => setClientId(Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-            >
-              {data.clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.companyName}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">BIR Form</label>
+          <FormField label="Client organization" required>
+            {(id) => (
               <select
-                value={taxFormTypeId}
-                onChange={(e) => setTaxFormTypeId(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                id={id}
+                value={clientId}
+                onChange={(e) => setClientId(Number(e.target.value))}
+                className={inputBaseClass}
               >
-                {taxForms.map((tf) => (
-                  <option key={tf.id} value={tf.id}>
-                    {tf.formCode} — {tf.formName}
+                {data.clients.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.companyName}
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Period</label>
-              <input
-                type="text"
-                required
-                value={periodLabel}
-                onChange={(e) => setPeriodLabel(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-              />
-            </div>
+            )}
+          </FormField>
+
+          <FormField label="BIR form type" required>
+            {(id) => (
+              <select
+                id={id}
+                value={formTypeId}
+                onChange={(e) => setFormTypeId(Number(e.target.value))}
+                className={inputBaseClass}
+              >
+                {forms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.formCode} — {f.formName} ({f.frequency})
+                  </option>
+                ))}
+              </select>
+            )}
+          </FormField>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <FormField label="Period label" required>
+              {(id) => (
+                <input
+                  id={id}
+                  required
+                  value={periodLabel}
+                  onChange={(e) => setPeriodLabel(e.target.value)}
+                  className={inputBaseClass}
+                />
+              )}
+            </FormField>
+
+            <FormField label="Statutory due date" required>
+              {(id) => (
+                <input
+                  id={id}
+                  type="date"
+                  required
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className={inputBaseClass}
+                />
+              )}
+            </FormField>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Due Date</label>
+
+          <FormField label="Estimated tax due (PHP)">
+            {(id) => (
               <input
-                type="date"
-                required
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Estimated Tax Due (PHP)
-              </label>
-              <input
+                id={id}
                 type="number"
+                min="0"
                 step="0.01"
                 value={taxDueAmount}
                 onChange={(e) => setTaxDueAmount(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                className={`${inputBaseClass} font-mono dv-num`}
               />
-            </div>
-          </div>
+            )}
+          </FormField>
+
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setScheduleOpen(false)}
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
-            >
+            <Button variant="secondary" onClick={() => setNewFilingOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg bg-[#1c355e] text-white text-xs font-semibold hover:bg-[#14294d]"
-            >
-              Save Schedule
-            </button>
+            </Button>
+            <Button variant="primary" type="submit" disabled={scheduling}>
+              {scheduling ? 'Scheduling…' : 'Schedule filing'}
+            </Button>
           </div>
         </form>
       </Modal>
 
       <ConfirmDialog
         open={Boolean(confirmAction)}
-        tone={
-          confirmAction?.kind === 'archiveClient' || confirmAction?.kind === 'archiveFiling'
-            ? 'danger'
-            : confirmAction?.kind === 'assignStaff'
-              ? 'warning'
-              : 'primary'
-        }
         title={
           confirmAction?.kind === 'approveFiling'
-            ? `Approve and mark ${confirmAction.filing.formCode} as Filed?`
-            : confirmAction?.kind === 'archiveFiling'
-              ? `Are you sure you want to archive ${confirmAction.filing.displayTitle}?`
+            ? 'Approve & mark BIR return filed'
+            : confirmAction?.kind === 'assignStaff'
+              ? 'Reassign compliance officer'
               : confirmAction?.kind === 'archiveClient'
-                ? `Are you sure you want to archive ${confirmAction.client.companyName}?`
-                : confirmAction?.kind === 'assignStaff'
-                  ? `Reassign ${confirmAction.client.companyName} to ${confirmAction.staffName}?`
-                  : ''
+                ? 'Archive client organization'
+                : 'Archive BIR tax filing'
         }
-        message={
+        description={
           confirmAction?.kind === 'approveFiling'
-            ? `This will record an eFPS filing confirmation for ${confirmAction.filing.companyName} (${confirmAction.filing.periodLabel}).`
-            : confirmAction?.kind === 'archiveFiling'
-              ? `This filing for ${confirmAction.filing.companyName} will be hidden from active compliance lists.`
+            ? `Authorize and mark ${confirmAction.label} as Filed? An eFPS reference number will be recorded.`
+            : confirmAction?.kind === 'assignStaff'
+              ? `Assign ${confirmAction.staffName} as compliance officer for ${confirmAction.companyName}?`
               : confirmAction?.kind === 'archiveClient'
-                ? 'This client organization will be moved out of active operations dashboards.'
-                : 'Confirm that you want to update the assigned compliance officer for this client.'
-        }
-        safetyNote={
-          confirmAction?.kind === 'archiveClient' || confirmAction?.kind === 'archiveFiling'
-            ? 'Nothing is permanently deleted. You can revert this action anytime in the Archive & Recovery Center.'
-            : undefined
+                ? `Move ${confirmAction.companyName} to the Archive & Recovery center? It can be restored later.`
+                : `Move ${confirmAction?.label ?? ''} to the Archive & Recovery center?`
         }
         confirmLabel={
           confirmAction?.kind === 'approveFiling'
-            ? 'Yes, Approve & Mark Filed'
+            ? 'Approve & mark filed'
             : confirmAction?.kind === 'assignStaff'
-              ? 'Yes, Update Assignment'
-              : 'Yes, Archive Record'
+              ? 'Confirm assignment'
+              : 'Archive record'
         }
-        requireDoubleCheck={
+        variant={
+          confirmAction?.kind === 'archiveClient' || confirmAction?.kind === 'archiveFiling'
+            ? 'danger'
+            : 'primary'
+        }
+        requireReason={
           confirmAction?.kind === 'archiveClient' || confirmAction?.kind === 'archiveFiling'
         }
-        showReasonInput={
-          confirmAction?.kind === 'archiveClient' || confirmAction?.kind === 'archiveFiling'
-        }
-        busy={busy}
-        onConfirm={handleConfirm}
+        busy={confirmBusy}
         onCancel={() => setConfirmAction(null)}
+        onConfirm={handleConfirm}
       />
     </div>
   );

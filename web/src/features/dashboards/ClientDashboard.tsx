@@ -1,481 +1,463 @@
-import React, { useEffect, useState } from 'react';
-import {
-  AlertTriangle,
-  CalendarCheck,
-  CalendarDays,
-  CheckCircle2,
-  CheckSquare,
-  Clock,
-  CloudUpload,
-  FileText,
-  Info,
-  PlusCircle,
-  Upload,
-  Users,
-  Zap,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { CalendarDays, Upload } from 'lucide-react';
 import { api } from '../../services/api';
 import type { ClientDashboardData } from '../../types';
 import { KpiCard } from '../../design-system/components/KpiCard';
 import { SurfaceCard } from '../../design-system/components/SurfaceCard';
-import { StatusBadge } from '../../design-system/components/StatusBadge';
 import { ComplianceTimeline } from '../../design-system/components/ComplianceTimeline';
+import { StatusBadge } from '../../design-system/components/StatusBadge';
 import { Modal } from '../../design-system/components/Modal';
+import { Button } from '../../design-system/components/Button';
+import { FormField, inputBaseClass } from '../../design-system/components/FormField';
+import { EmptyState, ErrorState, LoadingState } from '../../design-system/components/DataState';
+import { useToast } from '../../context/ToastContext';
 import {
+  formatComplianceRate,
   formatDateShort,
   formatMonthDayBadge,
+  getCurrentFiscalYear,
   getRelativeDueBadge,
 } from '../../utils/format';
 
 interface ClientDashboardProps {
-  onNavigateTab: (tabId: string) => void;
+  onNavigateTab: (tab: string) => void;
   searchQuery: string;
+  onDataChanged?: () => void;
 }
+
+const DOC_CATEGORIES = [
+  'VAT Reconciliation',
+  'Sales & Purchases Listing',
+  'BIR 2307 Certificates',
+  'Payroll & Alphalist',
+  'Audited Financial Statements',
+];
 
 export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   onNavigateTab,
   searchQuery,
+  onDataChanged,
 }) => {
-  const [fiscalYear, setFiscalYear] = useState(2026);
+  const { notify } = useToast();
+  const currentYear = getCurrentFiscalYear();
+  const [fiscalYear, setFiscalYear] = useState(currentYear);
   const [data, setData] = useState<ClientDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [fileName, setFileName] = useState('');
-  const [category, setCategory] = useState('Sales & Purchases');
+  const [docName, setDocName] = useState('');
+  const [docCategory, setDocCategory] = useState(DOC_CATEGORIES[0]);
+  const [docSize, setDocSize] = useState(245760);
+  const [docMime, setDocMime] = useState('application/pdf');
   const [uploading, setUploading] = useState(false);
 
-  const loadDashboard = async (fy: number) => {
+  const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setError('');
     try {
-      const res = await api.getClientDashboard(fy);
+      const res = await api.getClientDashboard(fiscalYear);
       setData(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load client dashboard.');
+      setError(err instanceof Error ? err.message : 'Unable to load compliance overview.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [fiscalYear]);
 
   useEffect(() => {
-    loadDashboard(fiscalYear);
-  }, [fiscalYear]);
+    load();
+  }, [load]);
 
   const handleToggleTask = async (taskId: number, currentCompleted: boolean) => {
     try {
       await api.toggleTask(taskId, !currentCompleted);
-      await loadDashboard(fiscalYear);
+      await load();
+      onDataChanged?.();
+      notify(!currentCompleted ? 'Task marked complete.' : 'Task reopened.', 'success');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Unable to update task.');
+      notify(err instanceof Error ? err.message : 'Unable to update task.', 'error');
     }
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setDocName(file.name);
+    setDocSize(Math.max(1, file.size));
+    setDocMime(file.type || 'application/octet-stream');
   };
 
   const handleUploadDoc = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fileName.trim()) return;
+    if (!docName.trim()) return;
     setUploading(true);
     try {
       await api.uploadDocumentRecord({
-        fileName: fileName.trim(),
-        category,
-        fileSizeBytes: 245760,
+        fileName: docName.trim(),
+        category: docCategory,
+        fileSizeBytes: docSize,
+        mimeType: docMime,
       });
-      setFileName('');
+      setDocName('');
       setUploadOpen(false);
-      await loadDashboard(fiscalYear);
+      await load();
+      onDataChanged?.();
+      notify('Supporting document submitted for compliance review.', 'success');
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Upload failed.');
+      notify(err instanceof Error ? err.message : 'Document upload failed.', 'error');
     } finally {
       setUploading(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="space-y-4 animate-pulse">
-        <div className="h-28 rounded-xl bg-slate-200/80" />
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="h-24 rounded-xl bg-slate-200/80" />
-          ))}
-        </div>
-        <div className="grid lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-7 h-52 rounded-xl bg-slate-200/80" />
-          <div className="lg:col-span-5 h-52 rounded-xl bg-slate-200/80" />
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className="rounded-xl bg-rose-50 border border-rose-200 p-6 text-sm text-rose-700">
-        {error || 'Unable to display client dashboard.'}
-      </div>
-    );
-  }
+  if (loading && !data) return <LoadingState label="Loading client compliance ledger…" />;
+  if (error && !data) return <ErrorState message={error} onRetry={load} />;
+  if (!data) return null;
 
   const q = searchQuery.trim().toLowerCase();
-  const filteredDeadlines = data.upcomingDeadlines
-    .filter((d) => !q || `${d.displayTitle} ${d.periodLabel} ${d.status}`.toLowerCase().includes(q))
-    .slice(0, 3);
-  const filteredTasks = data.myTasks
-    .filter((t) => !q || `${t.title} ${t.category}`.toLowerCase().includes(q))
-    .slice(0, 4);
-  const filteredSubmissions = data.recentSubmissions
-    .filter((s) => !q || `${s.formName} ${s.formCode} ${s.periodLabel}`.toLowerCase().includes(q))
-    .slice(0, 4);
+  const filteredDeadlines = q
+    ? data.upcomingDeadlines.filter((f) =>
+        `${f.displayTitle} ${f.formCode} ${f.periodLabel} ${f.status}`.toLowerCase().includes(q),
+      )
+    : data.upcomingDeadlines;
+
+  const filteredTasks = q
+    ? data.myTasks.filter((t) => `${t.title} ${t.category}`.toLowerCase().includes(q))
+    : data.myTasks;
+
+  const filteredSubmissions = q
+    ? data.recentSubmissions.filter((s) =>
+        `${s.displayTitle} ${s.formCode} ${s.periodLabel}`.toLowerCase().includes(q),
+      )
+    : data.recentSubmissions;
 
   return (
-    <div className="space-y-5">
-      {/* Welcome Glass Hero Banner (Matching Sample UI) */}
-      <div className="dv-glass-hero rounded-xl px-6 py-5 text-white shadow-card">
-        <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
-          Welcome, {data.client.companyName}
-        </h2>
-        <p className="mt-1 text-xs sm:text-sm text-blue-100/90">
-          Your tax compliance status and upcoming requirements at a glance.
-        </p>
+    <div className="space-y-6">
+      {/* Contextual Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-medium tracking-tight text-ink-primary">
+            {data.client.companyName}
+          </h2>
+          <p className="mt-1 text-sm text-ink-secondary flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span>
+              TIN <span className="font-mono text-ink-primary dv-num">{data.client.tinNumber}</span>
+            </span>
+            <span>RDO {data.client.rdoCode}</span>
+            <span>Officer: {data.client.assignedStaffName || 'Unassigned'}</span>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <label htmlFor="client-fy-select" className="sr-only">
+            Fiscal year
+          </label>
+          <select
+            id="client-fy-select"
+            value={fiscalYear}
+            onChange={(e) => setFiscalYear(Number(e.target.value))}
+            className="h-9 rounded-lg border border-surface-border bg-surface-card px-3 text-sm font-medium text-ink-primary"
+          >
+            <option value={currentYear}>FY {currentYear}</option>
+            <option value={currentYear - 1}>FY {currentYear - 1}</option>
+          </select>
+          <Button variant="primary" onClick={() => setUploadOpen(true)}>
+            <Upload className="w-4 h-4" strokeWidth={1.5} />
+            Upload document
+          </Button>
+        </div>
       </div>
 
-      {/* 5 KPI Stat Cards Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      {/* KPI Summary Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3.5">
         <KpiCard
-          variant="navy"
-          icon={<CalendarCheck className="w-8 h-8 stroke-[1.7]" />}
-          value={`${Math.round(data.complianceRate)}%`}
-          label="Compliance Rate"
-          showInfo
-          onClick={() => onNavigateTab('compliance')}
+          tone="accent"
+          value={formatComplianceRate(data.complianceRate)}
+          label="Compliance rate"
+          sublabel={`FY ${data.fiscalYear} standing`}
+          onClick={() => onNavigateTab('reports')}
         />
         <KpiCard
-          variant="green"
-          icon={<CheckCircle2 className="w-8 h-8 stroke-[1.7]" />}
+          tone="positive"
           value={data.filedReturnsYtd}
-          label="Filed Returns"
-          sublabel="(YTD)"
-          showInfo
+          label="Filed returns"
+          sublabel="Year to date"
           onClick={() => onNavigateTab('submissions')}
         />
         <KpiCard
-          variant="amber"
-          icon={<Clock className="w-8 h-8 stroke-[1.7]" />}
+          tone="warning"
           value={data.upcomingFilingsCount}
-          label="Upcoming Filings"
-          sublabel="(Next 30 Days)"
+          label="Upcoming filings"
+          sublabel="Scheduled & in review"
           onClick={() => onNavigateTab('calendar')}
         />
         <KpiCard
-          variant="red"
-          icon={<AlertTriangle className="w-8 h-8 stroke-[1.7]" />}
+          tone={data.actionRequiredCount > 0 ? 'danger' : 'neutral'}
           value={data.actionRequiredCount}
-          label="Action Required"
+          label="Action required"
+          sublabel="Needs attention"
           onClick={() => onNavigateTab('submissions')}
         />
         <KpiCard
-          variant="lavender"
-          icon={<FileText className="w-8 h-8 stroke-[1.7]" />}
+          tone="neutral"
           value={data.openRequestsCount}
-          label="Open Requests"
+          label="Open requests"
+          sublabel="Pending items"
           onClick={() => onNavigateTab('tasks')}
         />
       </div>
 
-      {/* Middle Row: Compliance Timeline + Upcoming Deadlines */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* Primary Row: Annual BIR Ledger Timeline (2/3) + Upcoming Deadlines (1/3) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         <SurfaceCard
-          className="lg:col-span-7"
-          title="Compliance Timeline"
-          icon={<CalendarDays className="w-5 h-5" />}
-          headerRight={
-            <div className="flex items-center gap-2">
-              <Info className="w-4 h-4 text-slate-400 hidden sm:block" />
-              <select
-                value={fiscalYear}
-                onChange={(e) => setFiscalYear(Number(e.target.value))}
-                className="text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-brand-indigo/30"
-              >
-                <option value={2026}>FY 2026</option>
-                <option value={2025}>FY 2025</option>
-              </select>
-            </div>
-          }
+          className="xl:col-span-8"
+          title={`FY ${data.fiscalYear} compliance ledger`}
+          subtitle="Monthly BIR filing progress across the fiscal year."
         >
           <ComplianceTimeline items={data.timeline} />
-          <div className="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-            <span>
-              TIN: <strong className="text-slate-700">{data.client.tinNumber}</strong> · RDO:{' '}
-              <strong className="text-slate-700">{data.client.rdoCode}</strong>
-            </span>
-            <span>
-              Assigned Officer:{' '}
-              <strong className="text-slate-700">
-                {data.client.assignedStaffName || 'Double V Tax Desk'}
-              </strong>
-            </span>
-          </div>
         </SurfaceCard>
 
         <SurfaceCard
-          className="lg:col-span-5"
-          title="Upcoming Deadlines"
-          icon={<CalendarCheck className="w-5 h-5" />}
+          className="xl:col-span-4"
+          title="Upcoming deadlines"
           headerRight={
             <button
               type="button"
               onClick={() => onNavigateTab('calendar')}
-              className="text-xs font-semibold text-[#2e62a6] hover:underline"
+              className="text-xs font-medium text-brand-navy hover:underline"
             >
-              View All
+              View calendar
             </button>
           }
           bodyClassName="p-0"
         >
-          <div className="divide-y divide-slate-100">
-            {filteredDeadlines.map((filing) => {
-              const badge = formatMonthDayBadge(filing.dueDate);
-              const rel = getRelativeDueBadge(filing.dueDate);
-              const isUrgent = filing.status === 'Upcoming' || filing.status === 'Action Required';
-              return (
-                <div
-                  key={filing.id}
-                  className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition"
-                >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <div
-                      className={`w-12 h-12 rounded-lg flex flex-col items-center justify-center shrink-0 border ${
-                        isUrgent
-                          ? 'bg-[#fdebec] border-[#f9d5d8] text-[#9b242c]'
-                          : 'bg-slate-100 border-slate-200 text-slate-700'
-                      }`}
-                    >
-                      <span className="text-[10px] font-bold tracking-wider">{badge.month}</span>
-                      <span className="text-base font-extrabold leading-none mt-0.5">
-                        {badge.day}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-bold text-slate-800 truncate">
-                        {filing.displayTitle}
+          {filteredDeadlines.length === 0 ? (
+            <EmptyState
+              title="No upcoming deadlines"
+              description="All scheduled filings for this filter are settled."
+            />
+          ) : (
+            <ul className="divide-y divide-surface-border">
+              {filteredDeadlines.slice(0, 4).map((filing) => {
+                const badge = formatMonthDayBadge(filing.dueDate);
+                const rel = getRelativeDueBadge(filing.dueDate);
+                return (
+                  <li
+                    key={filing.id}
+                    className="px-5 py-3.5 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-lg border border-surface-border bg-surface-raised flex flex-col items-center justify-center shrink-0">
+                        <span className="text-[11px] font-medium text-ink-muted leading-none">
+                          {badge.month}
+                        </span>
+                        <span className="text-sm font-mono font-medium text-ink-primary leading-tight dv-num">
+                          {badge.day}
+                        </span>
                       </div>
-                      <div className="text-xs text-slate-500 mt-0.5">{rel.label}</div>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-medium text-ink-primary truncate">
+                          <span className="font-mono text-brand-navy mr-1.5">
+                            {filing.formCode}
+                          </span>
+                          {filing.formName}
+                        </div>
+                        <div className="text-xs text-ink-muted mt-0.5">
+                          {filing.periodLabel} · {rel.label}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <StatusBadge label={filing.status} />
-                </div>
-              );
-            })}
-            {!filteredDeadlines.length && (
-              <div className="p-6 text-center text-xs text-slate-400">
-                No upcoming deadlines found.
-              </div>
-            )}
-          </div>
+                    <StatusBadge label={filing.status} />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </SurfaceCard>
       </div>
 
-      {/* Bottom Row: My Tasks & Requests + Recent Submissions + Quick Actions */}
+      {/* Secondary Row: Tasks + Recent Submissions */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* My Tasks & Requests */}
         <SurfaceCard
-          className="lg:col-span-4"
-          title="My Tasks & Requests"
-          icon={<CheckSquare className="w-5 h-5" />}
+          className="lg:col-span-5"
+          title="Tasks & requests"
           headerRight={
             <button
               type="button"
               onClick={() => onNavigateTab('tasks')}
-              className="text-xs font-semibold text-[#2e62a6] hover:underline"
+              className="text-xs font-medium text-brand-navy hover:underline"
             >
-              View All
+              View all
             </button>
           }
           bodyClassName="p-0"
         >
-          <div className="divide-y divide-slate-100">
-            {filteredTasks.map((task) => {
-              const due = getRelativeDueBadge(task.dueDate);
-              return (
-                <label
-                  key={task.id}
-                  className="px-5 py-3.5 flex items-start justify-between gap-3 cursor-pointer hover:bg-slate-50/70 transition"
-                >
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={task.isCompleted}
-                      onChange={() => handleToggleTask(task.id, task.isCompleted)}
-                      className="mt-0.5 w-4 h-4 rounded border-slate-300 text-[#1c355e] focus:ring-brand-indigo"
+          {filteredTasks.length === 0 ? (
+            <EmptyState
+              title="No open tasks"
+              description="You have no pending document or confirmation requests."
+            />
+          ) : (
+            <ul className="divide-y divide-surface-border">
+              {filteredTasks.slice(0, 5).map((task) => {
+                const rel = getRelativeDueBadge(task.dueDate);
+                return (
+                  <li
+                    key={task.id}
+                    className="px-5 py-3.5 flex items-start justify-between gap-3"
+                  >
+                    <label className="flex items-start gap-3 cursor-pointer min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={task.isCompleted}
+                        onChange={() => handleToggleTask(task.id, task.isCompleted)}
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-navy"
+                      />
+                      <span
+                        className={`text-sm leading-snug ${
+                          task.isCompleted
+                            ? 'line-through text-ink-muted'
+                            : 'text-ink-primary'
+                        }`}
+                      >
+                        {task.title}
+                      </span>
+                    </label>
+                    <StatusBadge
+                      label={task.isCompleted ? 'Completed' : rel.label}
+                      tone={task.isCompleted ? 'green' : rel.tone}
                     />
-                    <span
-                      className={`text-[13px] leading-snug ${
-                        task.isCompleted
-                          ? 'line-through text-slate-400'
-                          : 'text-slate-700 font-medium'
-                      }`}
-                    >
-                      {task.title}
-                    </span>
-                  </div>
-                  <StatusBadge
-                    label={task.isCompleted ? 'Completed' : due.label}
-                    tone={task.isCompleted ? 'green' : due.tone}
-                  />
-                </label>
-              );
-            })}
-          </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </SurfaceCard>
 
-        {/* Recent Submissions */}
         <SurfaceCard
-          className="lg:col-span-5"
-          title="Recent Submissions"
-          icon={<CloudUpload className="w-5 h-5" />}
+          className="lg:col-span-7"
+          title="Recent filed returns"
           headerRight={
             <button
               type="button"
               onClick={() => onNavigateTab('submissions')}
-              className="text-xs font-semibold text-[#2e62a6] hover:underline"
+              className="text-xs font-medium text-brand-navy hover:underline"
             >
-              View All
+              View all
             </button>
           }
-          bodyClassName="p-0 overflow-x-auto"
+          bodyClassName="p-0"
         >
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-2.5 px-4">Return / Form</th>
-                <th className="py-2.5 px-3">Period</th>
-                <th className="py-2.5 px-3">Submitted On</th>
-                <th className="py-2.5 px-4 text-right">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-[13px]">
-              {filteredSubmissions.map((sub) => (
-                <tr key={sub.id} className="hover:bg-slate-50/60">
-                  <td className="py-3 px-4 font-semibold text-slate-800 whitespace-nowrap">
-                    {sub.formName} ({sub.formCode})
-                  </td>
-                  <td className="py-3 px-3 text-slate-600 whitespace-nowrap">{sub.periodLabel}</td>
-                  <td className="py-3 px-3 text-slate-600 whitespace-nowrap">
-                    {formatDateShort(sub.submittedAt)}
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <StatusBadge label={sub.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </SurfaceCard>
-
-        {/* Quick Actions (2x2 Grid matching sample UI) */}
-        <SurfaceCard
-          className="lg:col-span-3"
-          title="Quick Actions"
-          icon={<Zap className="w-5 h-5" />}
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => setUploadOpen(true)}
-              className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-[#eef2ff] hover:border-[#c7d2fe] text-center transition"
-            >
-              <Upload className="w-5 h-5 text-[#1c355e]" />
-              <span className="text-xs font-semibold text-slate-700 leading-tight">
-                Upload Documents
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab('tasks')}
-              className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-[#eef2ff] hover:border-[#c7d2fe] text-center transition"
-            >
-              <PlusCircle className="w-5 h-5 text-[#1c355e]" />
-              <span className="text-xs font-semibold text-slate-700 leading-tight">
-                Submit Information
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab('support')}
-              className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-[#eef2ff] hover:border-[#c7d2fe] text-center transition"
-            >
-              <Users className="w-5 h-5 text-[#1c355e]" />
-              <span className="text-xs font-semibold text-slate-700 leading-tight">
-                Contact Your Tax Team
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onNavigateTab('calendar')}
-              className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-[#eef2ff] hover:border-[#c7d2fe] text-center transition"
-            >
-              <CalendarDays className="w-5 h-5 text-[#1c355e]" />
-              <span className="text-xs font-semibold text-slate-700 leading-tight">
-                View Tax Calendar
-              </span>
-            </button>
-          </div>
+          {filteredSubmissions.length === 0 ? (
+            <EmptyState
+              title="No filed returns yet"
+              description="Completed BIR filings for this fiscal year will appear here."
+              action={
+                <Button variant="secondary" size="sm" onClick={() => onNavigateTab('calendar')}>
+                  <CalendarDays className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  View BIR calendar
+                </Button>
+              }
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-surface-border text-xs font-medium text-ink-muted">
+                    <th className="py-3 px-5 font-medium">Return</th>
+                    <th className="py-3 px-4 font-medium">Period</th>
+                    <th className="py-3 px-4 font-medium">Reference</th>
+                    <th className="py-3 px-5 font-medium text-right">Submitted</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-border text-sm">
+                  {filteredSubmissions.slice(0, 6).map((item) => (
+                    <tr key={item.id} className="hover:bg-surface-raised/60 transition-colors">
+                      <td className="py-3 px-5">
+                        <span className="font-mono text-xs font-medium text-brand-navy mr-2">
+                          {item.formCode}
+                        </span>
+                        <span className="text-ink-primary font-medium">{item.formName}</span>
+                      </td>
+                      <td className="py-3 px-4 text-ink-secondary whitespace-nowrap">
+                        {item.periodLabel}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs text-ink-muted whitespace-nowrap">
+                        {item.referenceNumber || '—'}
+                      </td>
+                      <td className="py-3 px-5 text-right font-mono text-xs text-ink-secondary dv-num whitespace-nowrap">
+                        {formatDateShort(item.submittedAt || item.dueDate)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </SurfaceCard>
       </div>
 
       {/* Upload Document Modal */}
       <Modal
         open={uploadOpen}
-        title="Upload Compliance Document"
-        subtitle="Submit supporting BIR schedules, official receipts, or alphalists to Double V."
+        title="Upload compliance document"
+        subtitle="Attach supporting schedules, BIR Form 2307 certificates, or reconciliations for your officer."
         onClose={() => setUploadOpen(false)}
       >
         <form onSubmit={handleUploadDoc} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Document File Name
-            </label>
-            <input
-              type="text"
-              required
-              value={fileName}
-              onChange={(e) => setFileName(e.target.value)}
-              placeholder="e.g., Acme_June2026_SLSP.xlsx"
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-brand-indigo/30"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Category</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-            >
-              <option>Sales &amp; Purchases</option>
-              <option>VAT Reconciliation</option>
-              <option>Withholding Alphalist</option>
-              <option>BIR Receipt</option>
-              <option>Supporting Document</option>
-            </select>
-          </div>
+          <FormField
+            label="Select file"
+            hint="Allowed formats: PDF, Excel, CSV, Word, PNG, JPG, ZIP (up to 25 MB)."
+          >
+            {(id) => (
+              <input
+                id={id}
+                type="file"
+                accept=".pdf,.xlsx,.xls,.csv,.doc,.docx,.png,.jpg,.jpeg,.zip"
+                onChange={handleFileChange}
+                className="block w-full text-sm text-ink-secondary file:mr-3 file:h-9 file:px-3 file:rounded-lg file:border file:border-surface-border file:bg-surface-raised file:text-xs file:font-medium file:text-ink-primary hover:file:bg-slate-200/70"
+              />
+            )}
+          </FormField>
+
+          <FormField label="Document file name" required>
+            {(id) => (
+              <input
+                id={id}
+                required
+                value={docName}
+                onChange={(e) => setDocName(e.target.value)}
+                placeholder="e.g., Q3_2026_VAT_Sales_Ledger.xlsx"
+                className={inputBaseClass}
+              />
+            )}
+          </FormField>
+
+          <FormField label="Category" required>
+            {(id) => (
+              <select
+                id={id}
+                value={docCategory}
+                onChange={(e) => setDocCategory(e.target.value)}
+                className={inputBaseClass}
+              >
+                {DOC_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            )}
+          </FormField>
+
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => setUploadOpen(false)}
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100"
-            >
+            <Button variant="secondary" onClick={() => setUploadOpen(false)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={uploading}
-              className="px-4 py-2 rounded-lg bg-[#1c355e] hover:bg-[#14294d] text-white text-xs font-semibold"
-            >
-              {uploading ? 'Uploading...' : 'Submit Document'}
-            </button>
+            </Button>
+            <Button variant="primary" type="submit" disabled={uploading}>
+              {uploading ? 'Submitting…' : 'Submit document'}
+            </Button>
           </div>
         </form>
       </Modal>
