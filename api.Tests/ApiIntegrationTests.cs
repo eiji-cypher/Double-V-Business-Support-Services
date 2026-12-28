@@ -10,7 +10,6 @@ namespace DoubleV.Api.Tests;
 public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
 {
     private readonly HttpClient _client;
-    private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
     public ApiIntegrationTests(WebApplicationFactory<Program> factory)
     {
@@ -29,7 +28,7 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task Auth_InvalidLogin_Returns401WithApiResponseShape()
     {
-        var resp = await _client.PostAsJsonAsync("/api/auth/login", new { email = "client@acme.ph", password = "WrongPassword!" });
+        var resp = await _client.PostAsJsonAsync("/api/auth/login", new { email = "client1@doublev.ph", password = "WrongPassword!" });
         Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
 
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
@@ -37,8 +36,8 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Theory]
-    [InlineData("client@acme.ph", "Client@123", "Client", "/api/dashboard/client")]
-    [InlineData("staff@doublev.ph", "Staff@123", "Staff", "/api/dashboard/staff")]
+    [InlineData("client1@doublev.ph", "Client@123", "Client", "/api/dashboard/client")]
+    [InlineData("staff1@doublev.ph", "Staff@123", "Staff", "/api/dashboard/staff")]
     [InlineData("admin@doublev.ph", "Admin@123", "Admin", "/api/dashboard/admin")]
     [InlineData("superadmin@doublev.ph", "SuperAdmin@123", "SuperAdmin", "/api/dashboard/superadmin")]
     public async Task AuthAndDashboard_AllFourRoles_Succeed(string email, string password, string expectedRole, string dashboardUrl)
@@ -62,9 +61,31 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task RosterCounts_MatchExactlyOneSuperAdminOneAdminTwentyStaffFortyClients()
+    {
+        string superAdminToken = await SignInAsync("superadmin@doublev.ph", "SuperAdmin@123");
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/api/dashboard/superadmin");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", superAdminToken);
+        var resp = await _client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var data = doc.RootElement.GetProperty("data");
+        var dist = data.GetProperty("roleDistribution");
+
+        Assert.Equal(62, data.GetProperty("totalUsers").GetInt32());
+        Assert.Equal(40, data.GetProperty("totalClients").GetInt32());
+        Assert.Equal(1, dist.GetProperty("SuperAdmin").GetInt32());
+        Assert.Equal(1, dist.GetProperty("Admin").GetInt32());
+        Assert.Equal(20, dist.GetProperty("Staff").GetInt32());
+        Assert.Equal(40, dist.GetProperty("Client").GetInt32());
+    }
+
+    [Fact]
     public async Task RbacAndIdor_ClientCannotAccessAdminEndpointsOrArchive()
     {
-        string clientToken = await SignInAsync("client@acme.ph", "Client@123");
+        string clientToken = await SignInAsync("client1@doublev.ph", "Client@123");
 
         foreach (string restrictedUrl in new[] { "/api/users", "/api/auditlogs", "/api/archive", "/api/dashboard/admin", "/api/dashboard/superadmin" })
         {
@@ -84,7 +105,7 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task DocumentValidation_RejectsInvalidFileExtensionWith400()
     {
-        string clientToken = await SignInAsync("client@acme.ph", "Client@123");
+        string clientToken = await SignInAsync("client1@doublev.ph", "Client@123");
 
         using var req = new HttpRequestMessage(HttpMethod.Post, "/api/documents");
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", clientToken);
@@ -104,4 +125,3 @@ public class ApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
         return doc.RootElement.GetProperty("data").GetProperty("token").GetString()!;
     }
 }
-

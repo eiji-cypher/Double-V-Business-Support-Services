@@ -7,13 +7,13 @@ Full-stack role-based **Tax Compliance Portal** built for **Double V Business Su
 - **Backend (`api/`)**: C# ASP.NET Core (.NET 9) Web API with Dapper, JWT Auth, Swagger, following the clean layered structure (`Common`, `Controllers`, `Database`, `DTOs`, `Mappings`, `Middlewares`, `Models`, `Properties`, `Repositories`, `Services`, `wwwroot`)
 - **Database (`api/Database/Scripts/`)**: Microsoft SQL Server (T-SQL / SSMS) with tables, indexes, reporting views, stored procedures, and idempotent seed data
 
-## Demo Accounts (Pre-Seeded in `05_SeedData.sql`)
-| Role | Email | Password | Workspace |
-| --- | --- | --- | --- |
-| **Client** | `client@acme.ph` | `Client@123` | Client Tax Compliance Portal (Acme Manufacturing Corp.) |
-| **Staff** | `staff@doublev.ph` | `Staff@123` | Staff Compliance Workbench (Assigned Clients & Filings) |
-| **Admin** | `admin@doublev.ph` | `Admin@123` | Admin Operations Console (Approvals & Staff Assignment) |
-| **SuperAdmin** | `superadmin@doublev.ph` | `SuperAdmin@123` | SuperAdmin Governance Suite (Users, BIR Forms & Audit Logs) |
+## Pre-Seeded Accounts (`05_SeedData.sql`)
+| Role | Count | Email(s) | Password | Workspace |
+| --- | --- | --- | --- | --- |
+| **SuperAdmin** | 1 | `superadmin@doublev.ph` | `SuperAdmin@123` | Executive Governance Suite |
+| **Admin** | 1 | `admin@doublev.ph` | `Admin@123` | Admin Operations Console |
+| **Staff** | 20 | `staff1@doublev.ph` .. `staff20@doublev.ph` | `Staff@123` | Compliance Officer Workbench (2 clients each) |
+| **Client** | 40 | `client1@doublev.ph` .. `client40@doublev.ph` | `Client@123` | Client Tax Compliance Portal (`Client 1 Corp.` .. `Client 40 Corp.`) |
 
 ## Quick Start
 

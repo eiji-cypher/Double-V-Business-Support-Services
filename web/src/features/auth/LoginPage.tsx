@@ -14,10 +14,10 @@ const BIR_STATUTORY_SCHEDULE = [
 ];
 
 const DEV_ACCOUNTS = [
-  { role: 'Client', label: 'Acme Manufacturing Corp.', email: 'client@acme.ph', secret: 'Client@123' },
-  { role: 'Staff', label: 'Clarisse Mendoza', email: 'staff@doublev.ph', secret: 'Staff@123' },
-  { role: 'Admin', label: 'Marco Villanueva', email: 'admin@doublev.ph', secret: 'Admin@123' },
-  { role: 'SuperAdmin', label: 'Victoria Velasquez', email: 'superadmin@doublev.ph', secret: 'SuperAdmin@123' },
+  { role: 'Client', label: 'Client 1 Corp.', email: 'client1@doublev.ph', secret: 'Client@123' },
+  { role: 'Staff', label: 'Staff 1', email: 'staff1@doublev.ph', secret: 'Staff@123' },
+  { role: 'Admin', label: 'Admin', email: 'admin@doublev.ph', secret: 'Admin@123' },
+  { role: 'SuperAdmin', label: 'SuperAdmin', email: 'superadmin@doublev.ph', secret: 'SuperAdmin@123' },
 ];
 
 export const LoginPage: React.FC = () => {

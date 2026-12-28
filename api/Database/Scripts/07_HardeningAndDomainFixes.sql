@@ -131,11 +131,7 @@ SET Description = N'Legacy Monthly EWT Return (superseded by BIR Forms 0619-E an
 WHERE FormCode = N'1601E' AND Description NOT LIKE N'Legacy%';
 GO
 
--- 5. Seed Data Hygiene: fix Elena Navarro's initials and ensure full 12-month timelines
-UPDATE dbo.Users
-SET AvatarInitials = N'EN', UpdatedAt = SYSUTCDATETIME()
-WHERE Email = N'client@acme.ph' AND AvatarInitials = N'DV';
-
+-- 5. Ensure full 12-month timelines exist for every active client
 DECLARE @Months TABLE (MonthNumber INT, MonthLabel NVARCHAR(10), DefaultDue NVARCHAR(40));
 INSERT INTO @Months (MonthNumber, MonthLabel, DefaultDue)
 VALUES

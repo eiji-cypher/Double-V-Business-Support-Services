@@ -158,36 +158,33 @@ BEGIN
 END
 GO
 
--- 5. Seed Initial Notifications for all 4 demo accounts (mix of unread and read)
+-- 5. Seed Initial Notifications for primary accounts (mix of unread and read)
 DECLARE @SuperAdminId INT = (SELECT Id FROM dbo.Users WHERE Email = N'superadmin@doublev.ph');
 DECLARE @AdminId      INT = (SELECT Id FROM dbo.Users WHERE Email = N'admin@doublev.ph');
-DECLARE @StaffId      INT = (SELECT Id FROM dbo.Users WHERE Email = N'staff@doublev.ph');
-DECLARE @ClientId     INT = (SELECT Id FROM dbo.Users WHERE Email = N'client@acme.ph');
+DECLARE @StaffId      INT = (SELECT Id FROM dbo.Users WHERE Email = N'staff1@doublev.ph');
+DECLARE @ClientId     INT = (SELECT Id FROM dbo.Users WHERE Email = N'client1@doublev.ph');
 
 IF NOT EXISTS (SELECT 1 FROM dbo.Notifications)
+   AND @SuperAdminId IS NOT NULL AND @AdminId IS NOT NULL AND @StaffId IS NOT NULL AND @ClientId IS NOT NULL
 BEGIN
     INSERT INTO dbo.Notifications (UserId, Title, Message, Category, IsRead, ReadAt, CreatedAt)
     VALUES
-    -- Client notifications
+    -- Client 1 notifications
     (@ClientId, N'VAT Return (BIR Form 2550Q) Due Soon', N'Your Q2 2026 VAT Return is due on Jul 25, 2026. Please upload remaining input VAT receipts.', N'Filing', 0, NULL, DATEADD(HOUR, -2, SYSUTCDATETIME())),
-    (@ClientId, N'New Document Request from Clarisse Mendoza', N'Submit June sales and purchases listing (SLSP) for VAT reconciliation.', N'Task', 0, NULL, DATEADD(HOUR, -6, SYSUTCDATETIME())),
-    (@ClientId, N'BIR Form 1601EQ Filed Successfully', N'Your June 2026 Withholding Tax Return was transmitted via eFPS (Ref: EFPS-2026-0710-1601EQ).', N'Filing', 1, DATEADD(DAY, -1, SYSUTCDATETIME()), DATEADD(DAY, -2, SYSUTCDATETIME())),
-    (@ClientId, N'Document Verified', N'Acme_Q2_2026_Withholding_Alphalist.xlsx has been verified by your assigned tax officer.', N'Document', 1, DATEADD(DAY, -2, SYSUTCDATETIME()), DATEADD(DAY, -3, SYSUTCDATETIME())),
+    (@ClientId, N'New Document Request from Staff 1', N'Submit Q2 2026 sales and purchases listing (SLSP) for VAT reconciliation.', N'Task', 0, NULL, DATEADD(HOUR, -6, SYSUTCDATETIME())),
+    (@ClientId, N'BIR Form 1601EQ Filed Successfully', N'Your Q1 2026 Withholding Tax Return was transmitted via eFPS.', N'Filing', 1, DATEADD(DAY, -1, SYSUTCDATETIME()), DATEADD(DAY, -2, SYSUTCDATETIME())),
 
-    -- Staff notifications
-    (@StaffId, N'Client Uploaded New Schedule', N'Acme Manufacturing Corp. uploaded Acme_May2026_Sales_Purchases_Summary.xlsx for review.', N'Document', 0, NULL, DATEADD(HOUR, -1, SYSUTCDATETIME())),
-    (@StaffId, N'Action Required on BIR Form 1702Q', N'Acme Manufacturing Corp. Q2 Corporate Income Tax filing requires signed trial balance.', N'Filing', 0, NULL, DATEADD(HOUR, -5, SYSUTCDATETIME())),
-    (@StaffId, N'Pacific Freight Filing Ready for Review', N'Q2 VAT draft submitted to Admin Operations queue.', N'Approval', 1, DATEADD(DAY, -1, SYSUTCDATETIME()), DATEADD(DAY, -1, SYSUTCDATETIME())),
+    -- Staff 1 notifications
+    (@StaffId, N'Client Uploaded New Schedule', N'Client 1 Corp. uploaded supporting schedules for compliance verification.', N'Document', 0, NULL, DATEADD(HOUR, -1, SYSUTCDATETIME())),
+    (@StaffId, N'Q2 2026 Filing Queue Updated', N'2 assigned client accounts (Client 1 Corp., Client 2 Corp.) have upcoming Q2 filings.', N'Filing', 0, NULL, DATEADD(HOUR, -5, SYSUTCDATETIME())),
 
     -- Admin notifications
-    (@AdminId, N'BIR Return Awaiting Approval', N'Pacific Freight & Logistics Inc. (BIR Form 2550Q) is marked In Review and ready for sign-off.', N'Approval', 0, NULL, DATEADD(MINUTE, -45, SYSUTCDATETIME())),
-    (@AdminId, N'Solaris Retail Overdue Alert', N'BIR Form 1601C for Jun 2026 is overdue. Follow up with Staff Rafael Soriano.', N'Filing', 0, NULL, DATEADD(HOUR, -4, SYSUTCDATETIME())),
-    (@AdminId, N'Monthly Compliance Digest Ready', N'Firm average compliance rate is currently 88.8% across 4 active corporate clients.', N'System', 1, DATEADD(DAY, -1, SYSUTCDATETIME()), DATEADD(DAY, -2, SYSUTCDATETIME())),
+    (@AdminId, N'BIR Returns Awaiting Approval', N'Multiple client BIR Form 2550Q returns are marked In Review and ready for Admin sign-off.', N'Approval', 0, NULL, DATEADD(MINUTE, -45, SYSUTCDATETIME())),
+    (@AdminId, N'Monthly Compliance Digest Ready', N'Firm roster initialized across 40 active corporate clients and 20 compliance officers.', N'System', 1, DATEADD(DAY, -1, SYSUTCDATETIME()), DATEADD(DAY, -2, SYSUTCDATETIME())),
 
     -- SuperAdmin notifications
-    (@SuperAdminId, N'Security Audit Summary', N'All 4 role tiers authenticated cleanly today with zero failed policy violations.', N'Security', 0, NULL, DATEADD(MINUTE, -30, SYSUTCDATETIME())),
-    (@SuperAdminId, N'Archive & Recovery Protection Active', N'Soft-delete archiving is enabled across users, clients, filings, tasks, and documents.', N'Archive', 0, NULL, DATEADD(HOUR, -3, SYSUTCDATETIME())),
-    (@SuperAdminId, N'BIR 2026 Form Templates Synced', N'6 BIR form schedules (2550Q, 1601EQ, 1601E, 1601C, 1702Q, 0619E) are active.', N'System', 1, DATEADD(DAY, -2, SYSUTCDATETIME()), DATEADD(DAY, -3, SYSUTCDATETIME()));
+    (@SuperAdminId, N'Roster Provisioning Verified', N'1 SuperAdmin, 1 Admin, 20 Staff, and 40 Client accounts are active.', N'Security', 0, NULL, DATEADD(MINUTE, -30, SYSUTCDATETIME())),
+    (@SuperAdminId, N'Archive & Recovery Protection Active', N'Soft-delete archiving is enabled across users, clients, filings, tasks, and documents.', N'Archive', 0, NULL, DATEADD(HOUR, -3, SYSUTCDATETIME()));
 END
 GO
 
