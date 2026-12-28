@@ -21,10 +21,19 @@ import type {
   UserRole,
   UserSummary,
 } from '../types';
+import { getCurrentFiscalYear } from '../utils/format';
 
 const TOKEN_KEY = 'dv_auth_token';
 
+type UnauthorizedListener = () => void;
+let onUnauthorizedHandler: UnauthorizedListener | null = null;
+
+export const setUnauthorizedHandler = (handler: UnauthorizedListener | null) => {
+  onUnauthorizedHandler = handler;
+};
+
 export const getStoredToken = (): string | null => localStorage.getItem(TOKEN_KEY);
+
 export const setStoredToken = (token: string | null) => {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
@@ -33,9 +42,12 @@ export const setStoredToken = (token: string | null) => {
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
   };
+
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -45,6 +57,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...options,
     headers,
   });
+
+  if (response.status === 401 && !path.startsWith('/auth/login')) {
+    setStoredToken(null);
+    onUnauthorizedHandler?.();
+  }
 
   const payload = (await response.json().catch(() => null)) as ApiResponse<T> | null;
 
@@ -65,13 +82,13 @@ export const api = {
   me: () => request<AuthUser>('/auth/me'),
 
   // Role Dashboards
-  getClientDashboard: (fiscalYear = 2026) =>
+  getClientDashboard: (fiscalYear = getCurrentFiscalYear()) =>
     request<ClientDashboardData>(`/dashboard/client?fiscalYear=${fiscalYear}`),
-  getStaffDashboard: (fiscalYear = 2026) =>
+  getStaffDashboard: (fiscalYear = getCurrentFiscalYear()) =>
     request<StaffDashboardData>(`/dashboard/staff?fiscalYear=${fiscalYear}`),
-  getAdminDashboard: (fiscalYear = 2026) =>
+  getAdminDashboard: (fiscalYear = getCurrentFiscalYear()) =>
     request<AdminDashboardData>(`/dashboard/admin?fiscalYear=${fiscalYear}`),
-  getSuperAdminDashboard: (fiscalYear = 2026) =>
+  getSuperAdminDashboard: (fiscalYear = getCurrentFiscalYear()) =>
     request<SuperAdminDashboardData>(`/dashboard/superadmin?fiscalYear=${fiscalYear}`),
 
   // Clients

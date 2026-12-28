@@ -1,36 +1,86 @@
 import React from 'react';
 
+export type BadgeTone = 'green' | 'amber' | 'red' | 'blue' | 'slate';
+
 interface StatusBadgeProps {
   label: string;
-  tone?: 'green' | 'amber' | 'red' | 'blue' | 'slate' | 'purple';
+  tone?: BadgeTone;
 }
 
-const toneMap: Record<NonNullable<StatusBadgeProps['tone']>, string> = {
-  green: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  amber: 'bg-amber-50 text-amber-800 border-amber-200',
-  red: 'bg-rose-50 text-rose-700 border-rose-200',
-  blue: 'bg-blue-50 text-blue-700 border-blue-200',
-  slate: 'bg-slate-100 text-slate-600 border-slate-200',
-  purple: 'bg-violet-50 text-violet-700 border-violet-200',
+const TONE_STYLE: Record<BadgeTone, { pill: string; dot: string }> = {
+  green: {
+    pill: 'bg-status-positiveBg text-status-positive border-status-positive/15',
+    dot: 'bg-status-positive',
+  },
+  amber: {
+    pill: 'bg-status-warningBg text-status-warning border-status-warning/20',
+    dot: 'bg-status-warning',
+  },
+  red: {
+    pill: 'bg-status-dangerBg text-status-danger border-status-danger/20',
+    dot: 'bg-status-danger',
+  },
+  blue: {
+    pill: 'bg-brand-navySoft text-brand-navy border-brand-navy/15',
+    dot: 'bg-brand-navy',
+  },
+  slate: {
+    pill: 'bg-surface-raised text-ink-secondary border-surface-border',
+    dot: 'bg-ink-muted',
+  },
 };
 
-export function inferStatusTone(status: string): NonNullable<StatusBadgeProps['tone']> {
-  const s = status.toLowerCase();
-  if (['filed', 'verified', 'completed', 'active'].includes(s)) return 'green';
-  if (['upcoming', 'in review', 'in progress', 'submitted', 'onboarding'].includes(s)) return 'amber';
-  if (['action required', 'overdue', 'at risk', 'needs revision', 'due today', 'high', 'suspended'].includes(s))
+export function inferStatusTone(status: string): BadgeTone {
+  const s = status.trim().toLowerCase();
+  if (
+    s.includes('filed') ||
+    s.includes('completed') ||
+    s.includes('verified') ||
+    s.includes('approved') ||
+    s === 'active'
+  ) {
+    return 'green';
+  }
+  if (
+    s.includes('action') ||
+    s.includes('overdue') ||
+    s.includes('risk') ||
+    s.includes('rejected') ||
+    s.includes('declined') ||
+    s === 'high' ||
+    s === 'suspended'
+  ) {
     return 'red';
-  if (['superadmin'].includes(s)) return 'purple';
-  if (['admin', 'staff'].includes(s)) return 'blue';
+  }
+  if (
+    s.includes('upcoming') ||
+    s.includes('pending') ||
+    s.includes('review') ||
+    s.includes('due') ||
+    s === 'medium' ||
+    s === 'onboarding'
+  ) {
+    return 'amber';
+  }
+  if (
+    s.includes('scheduled') ||
+    s.includes('submitted') ||
+    s.includes('progress') ||
+    s === 'open'
+  ) {
+    return 'blue';
+  }
   return 'slate';
 }
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ label, tone }) => {
   const resolved = tone ?? inferStatusTone(label);
+  const styles = TONE_STYLE[resolved];
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold border whitespace-nowrap ${toneMap[resolved]}`}
+      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${styles.pill}`}
     >
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${styles.dot}`} aria-hidden="true" />
       {label}
     </span>
   );

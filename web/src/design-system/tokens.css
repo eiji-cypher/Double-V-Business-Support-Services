@@ -1,53 +1,34 @@
 /* ============================================================================
- * Double V Business Support Services — Flexible Design Token System
- * ----------------------------------------------------------------------------
- * Swap or import external themes/designs by adding a [data-theme="..."] block
- * or overriding these CSS custom properties without touching feature logic.
+ * Double V Business Support Services — Manila Advisory Ledger Design Tokens
+ * Single tinted neutral ramp, three accessible text roles, one brand accent.
  * ========================================================================== */
 
-:root,
-[data-theme='doublev-classic'] {
-  /* Core Brand Palette (Matches Sample UI) */
-  --dv-brand-navy: #1c355e;
-  --dv-brand-navy-dark: #102446;
-  --dv-brand-navy-light: #2b4c7e;
-  --dv-brand-indigo: #4f46e5;
-  --dv-brand-lavender: #ede9fe;
+:root {
+  /* Tinted Ink-Neutral Surfaces */
+  --dv-canvas: #f7f8fa;
+  --dv-surface: #ffffff;
+  --dv-raised: #f1f4f8;
+  --dv-border: rgba(15, 23, 42, 0.09);
 
-  /* Surface & Neutrals */
-  --dv-surface-canvas: #f4f6fa;
-  --dv-surface-card: #ffffff;
-  --dv-surface-sidebar: #f8f9fc;
-  --dv-border-subtle: #e5eaf2;
-  --dv-text-primary: #16243b;
-  --dv-text-muted: #5f6f86;
+  /* Three Accessible Text Roles (WCAG AA >= 4.5:1 on white & raised) */
+  --dv-text-primary: #0f172a;
+  --dv-text-secondary: #475569;
+  --dv-text-muted: #5b687c;
 
-  /* KPI Card Palettes (Matching 5-card Client Portal row) */
-  --dv-kpi-navy-bg: linear-gradient(135deg, #1b3664 0%, #24477d 100%);
-  --dv-kpi-green-bg: #e7f6ec;
-  --dv-kpi-green-fg: #1d6b3c;
-  --dv-kpi-amber-bg: #fef7e0;
-  --dv-kpi-amber-fg: #946308;
-  --dv-kpi-red-bg: #fdebec;
-  --dv-kpi-red-fg: #a3262e;
-  --dv-kpi-lavender-bg: #efeafd;
-  --dv-kpi-lavender-fg: #48329e;
+  /* Brand Accent — Double V Ink Navy */
+  --dv-accent: #16325b;
+  --dv-accent-hover: #0f2444;
+  --dv-accent-soft: #e8eef6;
+  --dv-accent-surface: #102446;
 
-  /* Radii & Spacing */
-  --dv-radius-card: 0.75rem;
-  --dv-radius-button: 0.5rem;
-}
+  /* Toned Semantic Accents (meaning-only) */
+  --dv-positive: #156e3d;
+  --dv-positive-bg: #edf7f1;
+  --dv-warning: #925606;
+  --dv-warning-bg: #fdf5e6;
+  --dv-danger: #b42318;
+  --dv-danger-bg: #fef0ef;
 
-/* Optional alternate preset showing how easy it is to import/switch designs */
-[data-theme='doublev-executive'] {
-  --dv-brand-navy: #0f172a;
-  --dv-brand-navy-dark: #020617;
-  --dv-brand-navy-light: #1e293b;
-  --dv-brand-indigo: #2563eb;
-  --dv-brand-lavender: #dbeafe;
-  --dv-surface-canvas: #f1f5f9;
-  --dv-surface-card: #ffffff;
-  --dv-surface-sidebar: #ffffff;
-  --dv-border-subtle: #e2e8f0;
-  --dv-kpi-navy-bg: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+  /* Motion */
+  --dv-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }

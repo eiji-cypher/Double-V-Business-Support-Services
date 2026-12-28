@@ -3,7 +3,6 @@ import React from 'react';
 interface SurfaceCardProps {
   title?: string;
   subtitle?: string;
-  icon?: React.ReactNode;
   headerRight?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
@@ -13,31 +12,31 @@ interface SurfaceCardProps {
 export const SurfaceCard: React.FC<SurfaceCardProps> = ({
   title,
   subtitle,
-  icon,
   headerRight,
   children,
   className = '',
-  bodyClassName = '',
+  bodyClassName = 'p-5',
 }) => {
   return (
     <section
       className={`bg-surface-card rounded-xl border border-surface-border shadow-card ${className}`}
     >
       {(title || headerRight) && (
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100">
-          <div className="flex items-center gap-2 min-w-0">
-            {icon && <span className="text-brand-navy shrink-0">{icon}</span>}
-            <div className="min-w-0">
-              {title && (
-                <h2 className="text-[15px] font-bold text-slate-800 truncate">{title}</h2>
-              )}
-              {subtitle && <p className="text-xs text-slate-500 truncate">{subtitle}</p>}
-            </div>
+        <div className="px-5 py-4 border-b border-surface-border flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            {title && (
+              <h2 className="text-[15px] font-semibold text-ink-primary leading-snug">
+                {title}
+              </h2>
+            )}
+            {subtitle && (
+              <p className="text-[13px] text-ink-muted mt-0.5">{subtitle}</p>
+            )}
           </div>
           {headerRight && <div className="shrink-0">{headerRight}</div>}
         </div>
       )}
-      <div className={`p-5 ${bodyClassName}`}>{children}</div>
+      <div className={bodyClassName}>{children}</div>
     </section>
   );
 };

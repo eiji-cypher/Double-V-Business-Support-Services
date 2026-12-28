@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { api, getStoredToken, setStoredToken } from '../services/api';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { api, getStoredToken, setStoredToken, setUnauthorizedHandler } from '../services/api';
 import type { AuthUser } from '../types';
 
 interface AuthContextValue {
@@ -15,6 +15,16 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+
+  const logout = useCallback(() => {
+    setStoredToken(null);
+    setUser(null);
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(logout);
+    return () => setUnauthorizedHandler(null);
+  }, [logout]);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -38,11 +48,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setStoredToken(res.token);
     setUser(res.user);
     return res.user;
-  };
-
-  const logout = () => {
-    setStoredToken(null);
-    setUser(null);
   };
 
   const refreshUser = async () => {
