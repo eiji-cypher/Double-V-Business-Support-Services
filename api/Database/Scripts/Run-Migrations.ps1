@@ -10,7 +10,8 @@ $scripts = @(
     "03_CreateIndexesAndViews.sql",
     "04_CreateStoredProcedures.sql",
     "05_SeedData.sql",
-    "06_ArchiveNotificationsAndApprovals.sql"
+    "06_ArchiveNotificationsAndApprovals.sql",
+    "07_HardeningAndDomainFixes.sql"
 )
 
 foreach ($file in $scripts) {
