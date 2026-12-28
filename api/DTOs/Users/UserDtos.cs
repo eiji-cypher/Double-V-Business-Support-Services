@@ -56,5 +56,7 @@ public class UpdateUserDto
     public string? Phone { get; set; }
     public string? Department { get; set; }
     public bool IsActive { get; set; } = true;
+
+    [MinLength(6), StringLength(128)]
     public string? NewPassword { get; set; }
 }

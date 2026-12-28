@@ -8,5 +8,5 @@ public interface IProfileChangeRepository
     Task<ProfileChangeRequest?> GetByIdAsync(int id);
     Task<IEnumerable<ProfileChangeRequest>> GetByRequesterAsync(int userId);
     Task<IEnumerable<ProfileChangeRequest>> GetAllAsync(string? status = null);
-    Task UpdateReviewAsync(int id, string status, int reviewerUserId, string? reviewNotes);
+    Task<bool> UpdateReviewAsync(int id, string status, int reviewerUserId, string? reviewNotes);
 }

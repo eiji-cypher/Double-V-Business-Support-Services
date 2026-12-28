@@ -61,10 +61,10 @@ public class NotificationRepository : INotificationRepository
         await conn.ExecuteAsync(sql, new { Roles = roles.ToArray(), Title = title, Message = message, Category = category });
     }
 
-    public async Task SetReadStatusAsync(int notificationId, int userId, bool isRead)
+    public async Task<bool> SetReadStatusAsync(int notificationId, int userId, bool isRead)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync(
+        int rows = await conn.ExecuteAsync(
             """
             UPDATE dbo.Notifications
             SET IsRead = @IsRead,
@@ -72,6 +72,7 @@ public class NotificationRepository : INotificationRepository
             WHERE Id = @Id AND UserId = @UserId
             """,
             new { Id = notificationId, UserId = userId, IsRead = isRead });
+        return rows > 0;
     }
 
     public async Task MarkAllAsReadAsync(int userId)

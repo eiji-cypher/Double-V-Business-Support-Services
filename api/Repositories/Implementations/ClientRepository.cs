@@ -17,13 +17,14 @@ public class ClientRepository : IClientRepository
     private const string BaseSelect = """
         SELECT c.Id, c.UserId, c.CompanyName, c.TinNumber, c.RdoCode, c.Industry,
                c.BusinessAddress, c.ContactPerson, c.ContactEmail, c.ContactPhone,
-               c.TaxClassification, c.AssignedStaffId, staff.FullName AS AssignedStaffName,
-               c.AssignedAdminId, adm.FullName AS AssignedAdminName,
+               c.TaxClassification, c.AssignedStaffId, v.AssignedStaffName,
+               c.AssignedAdminId, v.AssignedAdminName,
                c.ComplianceRate, c.Status, c.IsArchived, c.CreatedAt,
-               v.FiledCount, v.UpcomingCount, v.ActionRequiredCount, v.OpenRequestsCount
+               ISNULL(v.FiledCount, 0) AS FiledCount,
+               ISNULL(v.UpcomingCount, 0) AS UpcomingCount,
+               ISNULL(v.ActionRequiredCount, 0) AS ActionRequiredCount,
+               ISNULL(v.OpenRequestsCount, 0) AS OpenRequestsCount
         FROM dbo.Clients c
-        LEFT JOIN dbo.Users staff ON staff.Id = c.AssignedStaffId
-        LEFT JOIN dbo.Users adm   ON adm.Id = c.AssignedAdminId
         LEFT JOIN dbo.vw_ClientComplianceSummary v ON v.ClientId = c.Id
         """;
 
@@ -39,8 +40,17 @@ public class ClientRepository : IClientRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<ClientProfile>(
-            $"{BaseSelect} WHERE c.Id = @ClientId",
+            $"{BaseSelect} WHERE c.Id = @ClientId AND c.IsArchived = 0",
             new { ClientId = clientId });
+    }
+
+    public async Task<bool> TinExistsAsync(string tinNumber, int? excludeClientId = null)
+    {
+        using var conn = _db.CreateConnection();
+        var count = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(1) FROM dbo.Clients WHERE TinNumber = @TinNumber AND (@ExcludeId IS NULL OR Id <> @ExcludeId)",
+            new { TinNumber = tinNumber, ExcludeId = excludeClientId });
+        return count > 0;
     }
 
     public async Task<IEnumerable<ClientProfile>> GetAllAsync()
@@ -93,17 +103,35 @@ public class ClientRepository : IClientRepository
                 ComplianceRate = @ComplianceRate,
                 Status = @Status,
                 UpdatedAt = SYSUTCDATETIME()
-            WHERE Id = @Id
+            WHERE Id = @Id AND IsArchived = 0
             """;
         await conn.ExecuteAsync(sql, client);
     }
 
-    public async Task AssignStaffAsync(int clientId, int? staffUserId)
+    public async Task<bool> AssignStaffAsync(int clientId, int? staffUserId)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync(
-            "UPDATE dbo.Clients SET AssignedStaffId = @StaffUserId, UpdatedAt = SYSUTCDATETIME() WHERE Id = @ClientId",
+        int rows = await conn.ExecuteAsync(
+            "UPDATE dbo.Clients SET AssignedStaffId = @StaffUserId, UpdatedAt = SYSUTCDATETIME() WHERE Id = @ClientId AND IsArchived = 0",
             new { ClientId = clientId, StaffUserId = staffUserId });
+        return rows > 0;
+    }
+
+    public async Task RecalculateComplianceRateAsync(int clientId)
+    {
+        using var conn = _db.CreateConnection();
+        const string sql = """
+            DECLARE @Total INT = (SELECT COUNT(1) FROM dbo.TaxFilings WHERE ClientId = @ClientId AND IsArchived = 0);
+            DECLARE @Filed INT = (SELECT COUNT(1) FROM dbo.TaxFilings WHERE ClientId = @ClientId AND IsArchived = 0 AND Status = N'Filed');
+            IF @Total > 0
+            BEGIN
+                UPDATE dbo.Clients
+                SET ComplianceRate = CAST(ROUND((CAST(@Filed AS DECIMAL(10,2)) / @Total) * 100.0, 1) AS DECIMAL(5,2)),
+                    UpdatedAt = SYSUTCDATETIME()
+                WHERE Id = @ClientId AND IsArchived = 0;
+            END
+            """;
+        await conn.ExecuteAsync(sql, new { ClientId = clientId });
     }
 
     public async Task<IEnumerable<ComplianceTimelineItem>> GetTimelineAsync(int clientId, int fiscalYear)

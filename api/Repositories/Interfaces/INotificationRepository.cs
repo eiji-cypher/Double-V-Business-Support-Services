@@ -8,6 +8,6 @@ public interface INotificationRepository
     Task<int> GetUnreadCountAsync(int userId);
     Task<int> CreateAsync(Notification notification);
     Task CreateForRolesAsync(IEnumerable<string> roles, string title, string message, string category);
-    Task SetReadStatusAsync(int notificationId, int userId, bool isRead);
+    Task<bool> SetReadStatusAsync(int notificationId, int userId, bool isRead);
     Task MarkAllAsReadAsync(int userId);
 }

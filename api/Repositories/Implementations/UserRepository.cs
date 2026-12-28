@@ -26,15 +26,24 @@ public class UserRepository : IUserRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<User>(
-            $"{BaseSelect} WHERE LOWER(u.Email) = LOWER(@Email) AND u.IsArchived = 0",
+            $"{BaseSelect} WHERE u.Email = @Email AND u.IsArchived = 0",
             new { Email = email });
+    }
+
+    public async Task<bool> EmailExistsAsync(string email, int? excludeUserId = null)
+    {
+        using var conn = _db.CreateConnection();
+        var count = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(1) FROM dbo.Users WHERE Email = @Email AND (@ExcludeId IS NULL OR Id <> @ExcludeId)",
+            new { Email = email, ExcludeId = excludeUserId });
+        return count > 0;
     }
 
     public async Task<User?> GetByIdAsync(int id)
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<User>(
-            $"{BaseSelect} WHERE u.Id = @Id",
+            $"{BaseSelect} WHERE u.Id = @Id AND u.IsArchived = 0",
             new { Id = id });
     }
 
@@ -84,7 +93,7 @@ public class UserRepository : IUserRepository
                 AvatarInitials = @AvatarInitials,
                 IsActive = @IsActive,
                 UpdatedAt = SYSUTCDATETIME()
-            WHERE Id = @Id
+            WHERE Id = @Id AND IsArchived = 0
             """;
         await conn.ExecuteAsync(sql, user);
     }
@@ -93,15 +102,16 @@ public class UserRepository : IUserRepository
     {
         using var conn = _db.CreateConnection();
         await conn.ExecuteAsync(
-            "UPDATE dbo.Users SET LastLoginAt = SYSUTCDATETIME(), UpdatedAt = SYSUTCDATETIME() WHERE Id = @UserId",
+            "UPDATE dbo.Users SET LastLoginAt = SYSUTCDATETIME(), UpdatedAt = SYSUTCDATETIME() WHERE Id = @UserId AND IsArchived = 0",
             new { UserId = userId });
     }
 
-    public async Task SetActiveStatusAsync(int userId, bool isActive)
+    public async Task<bool> SetActiveStatusAsync(int userId, bool isActive)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync(
-            "UPDATE dbo.Users SET IsActive = @IsActive, UpdatedAt = SYSUTCDATETIME() WHERE Id = @UserId",
+        int rows = await conn.ExecuteAsync(
+            "UPDATE dbo.Users SET IsActive = @IsActive, UpdatedAt = SYSUTCDATETIME() WHERE Id = @UserId AND IsArchived = 0",
             new { UserId = userId, IsActive = isActive });
+        return rows > 0;
     }
 }

@@ -44,22 +44,28 @@ public class TaxFilingDto
 
 public class CreateTaxFilingDto
 {
-    [Required]
+    [Required, Range(1, int.MaxValue)]
     public int ClientId { get; set; }
 
-    [Required]
+    [Required, Range(1, int.MaxValue)]
     public int TaxFormTypeId { get; set; }
 
-    public int FiscalYear { get; set; } = 2026;
+    [Range(2000, 2100)]
+    public int FiscalYear { get; set; } = DateTime.UtcNow.Year;
 
-    [Required]
+    [Required, StringLength(60)]
     public string PeriodLabel { get; set; } = string.Empty;
 
     [Required]
     public DateTime DueDate { get; set; }
 
+    [Range(0, 999999999999)]
     public decimal TaxDueAmount { get; set; }
+
+    [StringLength(40)]
     public string Status { get; set; } = "Upcoming";
+
+    [StringLength(500)]
     public string? Remarks { get; set; }
 }
 
@@ -125,13 +131,16 @@ public class CreateDocumentRecordDto
     public int? ClientId { get; set; }
     public int? TaxFilingId { get; set; }
 
-    [Required]
+    [Required, StringLength(240)]
     public string FileName { get; set; } = string.Empty;
 
-    [Required]
+    [Required, StringLength(80)]
     public string Category { get; set; } = "Supporting Document";
 
+    [Range(1, 26_214_400)]
     public long FileSizeBytes { get; set; } = 102400;
+
+    [StringLength(120)]
     public string? MimeType { get; set; } = "application/pdf";
 }
 

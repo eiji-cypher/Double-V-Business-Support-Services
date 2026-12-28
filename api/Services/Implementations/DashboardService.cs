@@ -59,7 +59,7 @@ public class DashboardService : IDashboardService
             FiscalYear = fiscalYear,
             ComplianceRate = client.ComplianceRate,
             FiledReturnsYtd = recentSubmissions.Count,
-            UpcomingFilingsCount = filings.Count(f => f.Status == ComplianceStatuses.Upcoming),
+            UpcomingFilingsCount = filings.Count(f => f.Status is ComplianceStatuses.Upcoming or ComplianceStatuses.Scheduled or ComplianceStatuses.InReview),
             ActionRequiredCount = filings.Count(f => f.Status is ComplianceStatuses.ActionRequired or ComplianceStatuses.Overdue),
             OpenRequestsCount = tasks.Count(t => !t.IsCompleted),
             Timeline = timeline,

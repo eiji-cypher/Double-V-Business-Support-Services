@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DoubleV.Api.Common;
 using DoubleV.Api.Common.Constants;
 using DoubleV.Api.Common.Exceptions;
 using DoubleV.Api.DTOs.Profile;
@@ -11,6 +12,8 @@ namespace DoubleV.Api.Services.Implementations;
 
 public class ProfileSettingsService : IProfileSettingsService
 {
+    private const int MaxPendingRequestsPerUser = 3;
+
     private readonly IUserRepository _userRepository;
     private readonly IClientRepository _clientRepository;
     private readonly IProfileChangeRepository _changeRepository;
@@ -59,7 +62,7 @@ public class ProfileSettingsService : IProfileSettingsService
             user.FullName = dto.FullName.Trim();
             user.Phone = dto.Phone?.Trim();
             user.Department = dto.Department?.Trim();
-            user.AvatarInitials = BuildInitials(user.FullName);
+            user.AvatarInitials = AvatarHelper.BuildInitials(user.FullName);
 
             await _userRepository.UpdateAsync(user);
             await _auditLogRepository.AddAsync(new AuditLog
@@ -80,7 +83,16 @@ public class ProfileSettingsService : IProfileSettingsService
             };
         }
 
-        // Clients and Staff require Admin/SuperAdmin approval before changes take effect
+        // Rate-limit pending change requests to prevent queue flooding
+        var existingRequests = await _changeRepository.GetByRequesterAsync(userId);
+        int pendingCount = existingRequests.Count(r => r.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase));
+        if (pendingCount >= MaxPendingRequestsPerUser)
+        {
+            throw new AppException(
+                "You already have pending profile change requests awaiting review. Please wait for Admin approval before submitting another.",
+                StatusCodes.Status400BadRequest);
+        }
+
         var currentMap = new Dictionary<string, string?>
         {
             ["fullName"] = user.FullName,
@@ -165,10 +177,17 @@ public class ProfileSettingsService : IProfileSettingsService
 
         if (!request.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase))
         {
-            throw new AppException("This change request has already been reviewed.", StatusCodes.Status400BadRequest);
+            throw new AppException("This change request has already been reviewed.", StatusCodes.Status409Conflict);
         }
 
         string nextStatus = dto.Approve ? "Approved" : "Rejected";
+
+        // Claim the pending row atomically before applying changes (prevents TOCTOU double-approval)
+        bool claimed = await _changeRepository.UpdateReviewAsync(requestId, nextStatus, reviewerId, dto.ReviewNotes?.Trim());
+        if (!claimed)
+        {
+            throw new AppException("This change request was already reviewed by another administrator.", StatusCodes.Status409Conflict);
+        }
 
         if (dto.Approve)
         {
@@ -179,7 +198,7 @@ public class ProfileSettingsService : IProfileSettingsService
             if (proposed.TryGetValue("fullName", out var fn) && !string.IsNullOrWhiteSpace(fn))
             {
                 targetUser.FullName = fn;
-                targetUser.AvatarInitials = BuildInitials(fn);
+                targetUser.AvatarInitials = AvatarHelper.BuildInitials(fn);
             }
             if (proposed.TryGetValue("phone", out var ph)) targetUser.Phone = ph;
             if (proposed.TryGetValue("department", out var dept)) targetUser.Department = dept;
@@ -202,8 +221,6 @@ public class ProfileSettingsService : IProfileSettingsService
                 }
             }
         }
-
-        await _changeRepository.UpdateReviewAsync(requestId, nextStatus, reviewerId, dto.ReviewNotes);
 
         await _auditLogRepository.AddAsync(new AuditLog
         {
@@ -228,14 +245,5 @@ public class ProfileSettingsService : IProfileSettingsService
 
         var updated = await _changeRepository.GetByIdAsync(requestId);
         return updated!.ToDto();
-    }
-
-    private static string BuildInitials(string fullName)
-    {
-        var initials = string.Concat(fullName
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Take(2)
-            .Select(p => char.ToUpperInvariant(p[0])));
-        return string.IsNullOrWhiteSpace(initials) ? "DV" : initials;
     }
 }

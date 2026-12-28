@@ -65,18 +65,19 @@ public class ProfileChangeRepository : IProfileChangeRepository
             new { Status = status });
     }
 
-    public async Task UpdateReviewAsync(int id, string status, int reviewerUserId, string? reviewNotes)
+    public async Task<bool> UpdateReviewAsync(int id, string status, int reviewerUserId, string? reviewNotes)
     {
         using var conn = _db.CreateConnection();
-        await conn.ExecuteAsync(
+        int rows = await conn.ExecuteAsync(
             """
             UPDATE dbo.ProfileChangeRequests
             SET Status = @Status,
                 ReviewerUserId = @ReviewerUserId,
                 ReviewNotes = @ReviewNotes,
                 ReviewedAt = SYSUTCDATETIME()
-            WHERE Id = @Id
+            WHERE Id = @Id AND Status = N'Pending'
             """,
             new { Id = id, Status = status, ReviewerUserId = reviewerUserId, ReviewNotes = reviewNotes });
+        return rows > 0;
     }
 }

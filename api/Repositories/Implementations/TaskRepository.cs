@@ -28,7 +28,7 @@ public class TaskRepository : ITaskRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryAsync<ComplianceTask>(
-            $"{BaseSelect} WHERE t.ClientId = @ClientId AND t.IsArchived = 0 ORDER BY t.IsCompleted ASC, t.DueDate ASC",
+            $"{BaseSelect} WHERE t.ClientId = @ClientId AND t.IsArchived = 0 AND c.IsArchived = 0 ORDER BY t.IsCompleted ASC, t.DueDate ASC",
             new { ClientId = clientId });
     }
 
@@ -44,14 +44,14 @@ public class TaskRepository : ITaskRepository
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryAsync<ComplianceTask>(
-            $"{BaseSelect} WHERE t.IsArchived = 0 ORDER BY t.IsCompleted ASC, t.DueDate ASC");
+            $"{BaseSelect} WHERE t.IsArchived = 0 AND c.IsArchived = 0 ORDER BY t.IsCompleted ASC, t.DueDate ASC");
     }
 
     public async Task<ComplianceTask?> GetByIdAsync(int id)
     {
         using var conn = _db.CreateConnection();
         return await conn.QueryFirstOrDefaultAsync<ComplianceTask>(
-            $"{BaseSelect} WHERE t.Id = @Id",
+            $"{BaseSelect} WHERE t.Id = @Id AND t.IsArchived = 0 AND c.IsArchived = 0",
             new { Id = id });
     }
 
@@ -78,7 +78,7 @@ public class TaskRepository : ITaskRepository
             SET IsCompleted = @IsCompleted,
                 Status = CASE WHEN @IsCompleted = 1 THEN N'Completed' ELSE N'Open' END,
                 CompletedAt = CASE WHEN @IsCompleted = 1 THEN SYSUTCDATETIME() ELSE NULL END
-            WHERE Id = @Id
+            WHERE Id = @Id AND IsArchived = 0
             """;
         await conn.ExecuteAsync(sql, new { Id = id, IsCompleted = isCompleted });
     }

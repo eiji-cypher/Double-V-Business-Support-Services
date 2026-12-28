@@ -1,3 +1,4 @@
+using DoubleV.Api.Common.Exceptions;
 using DoubleV.Api.DTOs.Notifications;
 using DoubleV.Api.Mappings;
 using DoubleV.Api.Repositories.Interfaces;
@@ -27,7 +28,11 @@ public class NotificationService : INotificationService
 
     public async Task SetReadStatusAsync(int notificationId, int userId, bool isRead)
     {
-        await _notificationRepository.SetReadStatusAsync(notificationId, userId, isRead);
+        bool updated = await _notificationRepository.SetReadStatusAsync(notificationId, userId, isRead);
+        if (!updated)
+        {
+            throw new AppException("Notification not found.", StatusCodes.Status404NotFound);
+        }
     }
 
     public async Task MarkAllAsReadAsync(int userId)

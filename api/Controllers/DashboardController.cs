@@ -20,34 +20,34 @@ public class DashboardController : ControllerBase
     }
 
     [HttpGet("client")]
-    [Authorize(Roles = Roles.AllRoles)]
-    public async Task<ActionResult<ApiResponse<ClientDashboardDto>>> GetClientDashboard([FromQuery] int fiscalYear = 2026)
+    [Authorize(Roles = Roles.Client)]
+    public async Task<ActionResult<ApiResponse<ClientDashboardDto>>> GetClientDashboard([FromQuery] int? fiscalYear = null)
     {
-        var data = await _dashboardService.GetClientDashboardAsync(User.GetUserId(), fiscalYear);
+        var data = await _dashboardService.GetClientDashboardAsync(User.GetUserId(), fiscalYear ?? DateTime.UtcNow.Year);
         return Ok(ApiResponse<ClientDashboardDto>.Ok(data));
     }
 
     [HttpGet("staff")]
     [Authorize(Roles = Roles.StaffAndAbove)]
-    public async Task<ActionResult<ApiResponse<StaffDashboardDto>>> GetStaffDashboard([FromQuery] int fiscalYear = 2026)
+    public async Task<ActionResult<ApiResponse<StaffDashboardDto>>> GetStaffDashboard([FromQuery] int? fiscalYear = null)
     {
-        var data = await _dashboardService.GetStaffDashboardAsync(User.GetUserId(), fiscalYear);
+        var data = await _dashboardService.GetStaffDashboardAsync(User.GetUserId(), fiscalYear ?? DateTime.UtcNow.Year);
         return Ok(ApiResponse<StaffDashboardDto>.Ok(data));
     }
 
     [HttpGet("admin")]
     [Authorize(Roles = Roles.AdminOrSuperAdmin)]
-    public async Task<ActionResult<ApiResponse<AdminDashboardDto>>> GetAdminDashboard([FromQuery] int fiscalYear = 2026)
+    public async Task<ActionResult<ApiResponse<AdminDashboardDto>>> GetAdminDashboard([FromQuery] int? fiscalYear = null)
     {
-        var data = await _dashboardService.GetAdminDashboardAsync(fiscalYear);
+        var data = await _dashboardService.GetAdminDashboardAsync(fiscalYear ?? DateTime.UtcNow.Year);
         return Ok(ApiResponse<AdminDashboardDto>.Ok(data));
     }
 
     [HttpGet("superadmin")]
     [Authorize(Roles = Roles.SuperAdmin)]
-    public async Task<ActionResult<ApiResponse<SuperAdminDashboardDto>>> GetSuperAdminDashboard([FromQuery] int fiscalYear = 2026)
+    public async Task<ActionResult<ApiResponse<SuperAdminDashboardDto>>> GetSuperAdminDashboard([FromQuery] int? fiscalYear = null)
     {
-        var data = await _dashboardService.GetSuperAdminDashboardAsync(fiscalYear);
+        var data = await _dashboardService.GetSuperAdminDashboardAsync(fiscalYear ?? DateTime.UtcNow.Year);
         return Ok(ApiResponse<SuperAdminDashboardDto>.Ok(data));
     }
 }

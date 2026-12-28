@@ -10,6 +10,8 @@ namespace DoubleV.Api.Services.Implementations;
 
 public class ComplianceService : IComplianceService
 {
+    private const long MaxDocumentBytes = 26_214_400; // 25 MB
+
     private readonly IClientRepository _clientRepository;
     private readonly ITaxFilingRepository _filingRepository;
     private readonly ITaskRepository _taskRepository;
@@ -56,18 +58,38 @@ public class ComplianceService : IComplianceService
 
     public async Task<TaxFilingDto> CreateFilingAsync(CreateTaxFilingDto dto, int actorUserId, string actorEmail, string actorRole)
     {
+        await EnsureClientAccessAsync(dto.ClientId, actorUserId, actorRole);
+
+        if (!await _filingRepository.TaxFormTypeExistsAsync(dto.TaxFormTypeId))
+        {
+            throw new AppException("Selected BIR tax form type does not exist.", StatusCodes.Status400BadRequest);
+        }
+
+        string status = string.IsNullOrWhiteSpace(dto.Status) ? ComplianceStatuses.Upcoming : dto.Status.Trim();
+        if (!ComplianceStatuses.ValidFilingStatuses.Contains(status))
+        {
+            throw new AppException($"Invalid filing status '{status}'.", StatusCodes.Status400BadRequest);
+        }
+
+        if (status.Equals(ComplianceStatuses.Filed, StringComparison.OrdinalIgnoreCase) && actorRole == Roles.Staff)
+        {
+            throw new AppException("Only Admin or SuperAdmin can mark a filing as Filed.", StatusCodes.Status403Forbidden);
+        }
+
         var id = await _filingRepository.CreateAsync(new TaxFiling
         {
             ClientId = dto.ClientId,
             TaxFormTypeId = dto.TaxFormTypeId,
             FiscalYear = dto.FiscalYear,
-            PeriodLabel = dto.PeriodLabel,
+            PeriodLabel = dto.PeriodLabel.Trim(),
             DueDate = dto.DueDate,
-            Status = dto.Status,
+            Status = status,
             TaxDueAmount = dto.TaxDueAmount,
             PreparedByUserId = actorUserId,
-            Remarks = dto.Remarks
+            Remarks = dto.Remarks?.Trim()
         });
+
+        await _clientRepository.RecalculateComplianceRateAsync(dto.ClientId);
 
         await _auditLogRepository.AddAsync(new AuditLog
         {
@@ -77,7 +99,7 @@ public class ComplianceService : IComplianceService
             Action = "CreateFiling",
             EntityName = "TaxFilings",
             EntityId = id.ToString(),
-            Details = $"Created tax filing schedule for Client #{dto.ClientId}, period {dto.PeriodLabel}."
+            Details = $"Scheduled tax filing for Client #{dto.ClientId}, period {dto.PeriodLabel.Trim()}."
         });
 
         var created = await _filingRepository.GetByIdAsync(id)
@@ -90,8 +112,27 @@ public class ComplianceService : IComplianceService
         var existing = await _filingRepository.GetByIdAsync(filingId)
             ?? throw new AppException("Tax filing not found.", StatusCodes.Status404NotFound);
 
-        int? approverId = dto.Status == ComplianceStatuses.Filed ? actorUserId : null;
-        await _filingRepository.UpdateStatusAsync(filingId, dto.Status, dto.ReferenceNumber, dto.Remarks, approverId);
+        await EnsureClientAccessAsync(existing.ClientId, actorUserId, actorRole);
+
+        string status = dto.Status.Trim();
+        if (!ComplianceStatuses.ValidFilingStatuses.Contains(status))
+        {
+            throw new AppException($"Invalid filing status '{status}'.", StatusCodes.Status400BadRequest);
+        }
+
+        if (status.Equals(ComplianceStatuses.Filed, StringComparison.OrdinalIgnoreCase) && actorRole == Roles.Staff)
+        {
+            throw new AppException("Only Admin or SuperAdmin can approve and mark a return as Filed.", StatusCodes.Status403Forbidden);
+        }
+
+        int? approverId = status.Equals(ComplianceStatuses.Filed, StringComparison.OrdinalIgnoreCase) ? actorUserId : null;
+        bool updatedRow = await _filingRepository.UpdateStatusAsync(filingId, status, dto.ReferenceNumber?.Trim(), dto.Remarks?.Trim(), approverId);
+        if (!updatedRow)
+        {
+            throw new AppException("Tax filing not found.", StatusCodes.Status404NotFound);
+        }
+
+        await _clientRepository.RecalculateComplianceRateAsync(existing.ClientId);
 
         await _auditLogRepository.AddAsync(new AuditLog
         {
@@ -101,7 +142,7 @@ public class ComplianceService : IComplianceService
             Action = "UpdateFilingStatus",
             EntityName = "TaxFilings",
             EntityId = filingId.ToString(),
-            Details = $"Updated {existing.FormCode} ({existing.CompanyName}) status from '{existing.Status}' to '{dto.Status}'."
+            Details = $"Updated {existing.FormCode} ({existing.CompanyName}) status from '{existing.Status}' to '{status}'."
         });
 
         var updated = await _filingRepository.GetByIdAsync(filingId);
@@ -133,13 +174,21 @@ public class ComplianceService : IComplianceService
 
     public async Task<ComplianceTaskDto> CreateTaskAsync(CreateTaskDto dto, int actorUserId, string actorEmail, string actorRole)
     {
+        await EnsureClientAccessAsync(dto.ClientId, actorUserId, actorRole);
+
+        string priority = string.IsNullOrWhiteSpace(dto.Priority) ? "Medium" : dto.Priority.Trim();
+        if (!ComplianceStatuses.ValidTaskPriorities.Contains(priority))
+        {
+            throw new AppException($"Invalid task priority '{priority}'.", StatusCodes.Status400BadRequest);
+        }
+
         var id = await _taskRepository.CreateAsync(new ComplianceTask
         {
             ClientId = dto.ClientId,
-            Title = dto.Title,
-            Description = dto.Description,
-            Category = dto.Category,
-            Priority = dto.Priority,
+            Title = dto.Title.Trim(),
+            Description = dto.Description?.Trim(),
+            Category = string.IsNullOrWhiteSpace(dto.Category) ? "Document Request" : dto.Category.Trim(),
+            Priority = priority,
             Status = "Open",
             DueDate = dto.DueDate,
             AssignedToUserId = dto.AssignedToUserId,
@@ -154,7 +203,7 @@ public class ComplianceService : IComplianceService
             Action = "CreateTask",
             EntityName = "ComplianceTasks",
             EntityId = id.ToString(),
-            Details = $"Created task '{dto.Title}' for Client #{dto.ClientId}."
+            Details = $"Created task '{dto.Title.Trim()}' for Client #{dto.ClientId}."
         });
 
         var created = await _taskRepository.GetByIdAsync(id);
@@ -165,6 +214,8 @@ public class ComplianceService : IComplianceService
     {
         var existing = await _taskRepository.GetByIdAsync(taskId)
             ?? throw new AppException("Compliance task not found.", StatusCodes.Status404NotFound);
+
+        await EnsureClientAccessAsync(existing.ClientId, actorUserId, actorRole);
 
         await _taskRepository.ToggleCompletionAsync(taskId, isCompleted);
 
@@ -211,6 +262,7 @@ public class ComplianceService : IComplianceService
         }
         else if (dto.ClientId.HasValue)
         {
+            await EnsureClientAccessAsync(dto.ClientId.Value, actorUserId, actorRole);
             clientId = dto.ClientId.Value;
         }
         else
@@ -218,16 +270,44 @@ public class ComplianceService : IComplianceService
             throw new AppException("ClientId is required.", StatusCodes.Status400BadRequest);
         }
 
-        var safeFileName = Path.GetFileName(dto.FileName);
+        if (dto.TaxFilingId.HasValue)
+        {
+            var filing = await _filingRepository.GetByIdAsync(dto.TaxFilingId.Value)
+                ?? throw new AppException("Referenced tax filing not found.", StatusCodes.Status404NotFound);
+            if (filing.ClientId != clientId)
+            {
+                throw new AppException("Tax filing does not belong to this client.", StatusCodes.Status403Forbidden);
+            }
+        }
+
+        var safeFileName = Path.GetFileName(dto.FileName.Trim());
+        if (string.IsNullOrWhiteSpace(safeFileName))
+        {
+            throw new AppException("A valid file name is required.", StatusCodes.Status400BadRequest);
+        }
+
+        var ext = Path.GetExtension(safeFileName);
+        if (string.IsNullOrWhiteSpace(ext) || !ComplianceStatuses.AllowedDocumentExtensions.Contains(ext))
+        {
+            throw new AppException(
+                "Unsupported file type. Allowed formats: PDF, Excel, CSV, Word, PNG, JPG, and ZIP.",
+                StatusCodes.Status400BadRequest);
+        }
+
+        if (dto.FileSizeBytes <= 0 || dto.FileSizeBytes > MaxDocumentBytes)
+        {
+            throw new AppException("File size must be between 1 byte and 25 MB.", StatusCodes.Status400BadRequest);
+        }
+
         var id = await _documentRepository.CreateAsync(new ClientDocument
         {
             ClientId = clientId,
             TaxFilingId = dto.TaxFilingId,
             FileName = safeFileName,
             StoredPath = $"/uploads/{DateTime.UtcNow:yyyyMMddHHmmss}_{safeFileName}",
-            Category = dto.Category,
+            Category = dto.Category.Trim(),
             FileSizeBytes = dto.FileSizeBytes,
-            MimeType = dto.MimeType,
+            MimeType = string.IsNullOrWhiteSpace(dto.MimeType) ? "application/octet-stream" : dto.MimeType.Trim(),
             Status = "Submitted",
             UploadedByUserId = actorUserId
         });
@@ -240,16 +320,33 @@ public class ComplianceService : IComplianceService
             Action = "UploadDocument",
             EntityName = "ClientDocuments",
             EntityId = id.ToString(),
-            Details = $"Uploaded document '{safeFileName}' ({dto.Category})."
+            Details = $"Uploaded document '{safeFileName}' ({dto.Category.Trim()})."
         });
 
-        var docs = await _documentRepository.GetByClientAsync(clientId);
-        return docs.First(d => d.Id == id).ToDto();
+        var created = await _documentRepository.GetByIdAsync(id)
+            ?? throw new AppException("Uploaded document could not be retrieved.", StatusCodes.Status500InternalServerError);
+        return created.ToDto();
     }
 
     public async Task UpdateDocumentStatusAsync(int documentId, string status, int actorUserId, string actorEmail, string actorRole)
     {
-        await _documentRepository.UpdateStatusAsync(documentId, status);
+        if (string.IsNullOrWhiteSpace(status) || !ComplianceStatuses.ValidDocumentStatuses.Contains(status.Trim()))
+        {
+            throw new AppException($"Invalid document status '{status}'.", StatusCodes.Status400BadRequest);
+        }
+
+        var existing = await _documentRepository.GetByIdAsync(documentId)
+            ?? throw new AppException("Document not found.", StatusCodes.Status404NotFound);
+
+        await EnsureClientAccessAsync(existing.ClientId, actorUserId, actorRole);
+
+        string normalizedStatus = status.Trim();
+        bool updated = await _documentRepository.UpdateStatusAsync(documentId, normalizedStatus);
+        if (!updated)
+        {
+            throw new AppException("Document not found.", StatusCodes.Status404NotFound);
+        }
+
         await _auditLogRepository.AddAsync(new AuditLog
         {
             UserId = actorUserId,
@@ -258,7 +355,23 @@ public class ComplianceService : IComplianceService
             Action = "ReviewDocument",
             EntityName = "ClientDocuments",
             EntityId = documentId.ToString(),
-            Details = $"Updated document status to '{status}'."
+            Details = $"Updated document '{existing.FileName}' status to '{normalizedStatus}'."
         });
+    }
+
+    private async Task EnsureClientAccessAsync(int clientId, int actorUserId, string actorRole)
+    {
+        var client = await _clientRepository.GetByIdAsync(clientId)
+            ?? throw new AppException("Client organization not found.", StatusCodes.Status404NotFound);
+
+        if (actorRole == Roles.Client && client.UserId != actorUserId)
+        {
+            throw new AppException("You do not have permission to access another client's records.", StatusCodes.Status403Forbidden);
+        }
+
+        if (actorRole == Roles.Staff && client.AssignedStaffId != actorUserId)
+        {
+            throw new AppException("You can only modify records for clients assigned to you.", StatusCodes.Status403Forbidden);
+        }
     }
 }

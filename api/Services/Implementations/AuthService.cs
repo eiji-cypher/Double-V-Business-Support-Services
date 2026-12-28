@@ -29,9 +29,21 @@ public class AuthService : IAuthService
 
     public async Task<LoginResponseDto> LoginAsync(LoginRequestDto request, string? ipAddress)
     {
-        var user = await _userRepository.GetByEmailAsync(request.Email.Trim());
+        string normalizedEmail = request.Email.Trim();
+        var user = await _userRepository.GetByEmailAsync(normalizedEmail);
         if (user is null || !PasswordHasher.Verify(request.Password, user.PasswordHash))
         {
+            await _auditLogRepository.AddAsync(new AuditLog
+            {
+                UserId = user?.Id,
+                UserEmail = normalizedEmail,
+                UserRole = user?.RoleName ?? "Unknown",
+                Action = "LoginFailed",
+                EntityName = "Users",
+                EntityId = user?.Id.ToString(),
+                Details = "Failed sign-in attempt (invalid credentials).",
+                IpAddress = ipAddress
+            });
             throw new AppException("Invalid email address or password.", StatusCodes.Status401Unauthorized);
         }
 

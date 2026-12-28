@@ -6,18 +6,32 @@ namespace DoubleV.Api.DTOs.Profile;
 
 public class UpdateMyProfileDto
 {
-    [Required]
+    [Required, StringLength(120)]
     public string FullName { get; set; } = string.Empty;
 
+    [StringLength(40)]
     public string? Phone { get; set; }
+
+    [StringLength(100)]
     public string? Department { get; set; }
 
     // Client-specific optional fields
+    [StringLength(180)]
     public string? CompanyName { get; set; }
+
+    [StringLength(80)]
     public string? RdoCode { get; set; }
+
+    [StringLength(120)]
     public string? Industry { get; set; }
+
+    [StringLength(300)]
     public string? BusinessAddress { get; set; }
+
+    [StringLength(120)]
     public string? ContactPerson { get; set; }
+
+    [StringLength(40)]
     public string? ContactPhone { get; set; }
 }
 

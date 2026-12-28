@@ -1,3 +1,4 @@
+using DoubleV.Api.Common;
 using DoubleV.Api.Common.Constants;
 using DoubleV.Api.Common.Exceptions;
 using DoubleV.Api.Common.Security;
@@ -35,8 +36,8 @@ public class UserManagementService : IUserManagementService
 
     public async Task<UserSummaryDto> CreateUserAsync(CreateUserDto dto, int actorUserId, string actorEmail, string actorRole)
     {
-        var existing = await _userRepository.GetByEmailAsync(dto.Email.Trim());
-        if (existing is not null)
+        string normalizedEmail = dto.Email.Trim();
+        if (await _userRepository.EmailExistsAsync(normalizedEmail))
         {
             throw new AppException("An account with this email already exists.", StatusCodes.Status409Conflict);
         }
@@ -44,20 +45,21 @@ public class UserManagementService : IUserManagementService
         var roleId = await _userRepository.GetRoleIdByNameAsync(dto.Role)
             ?? throw new AppException($"Invalid role '{dto.Role}'.", StatusCodes.Status400BadRequest);
 
-        var initials = string.Concat(dto.FullName
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Take(2)
-            .Select(p => char.ToUpperInvariant(p[0])));
+        string? normalizedTin = string.IsNullOrWhiteSpace(dto.TinNumber) ? null : dto.TinNumber.Trim();
+        if (dto.Role == Roles.Client && normalizedTin is not null && await _clientRepository.TinExistsAsync(normalizedTin))
+        {
+            throw new AppException($"A client organization with TIN '{normalizedTin}' already exists.", StatusCodes.Status409Conflict);
+        }
 
         var userId = await _userRepository.CreateAsync(new User
         {
             RoleId = roleId,
-            Email = dto.Email.Trim(),
+            Email = normalizedEmail,
             PasswordHash = PasswordHasher.Hash(dto.Password),
             FullName = dto.FullName.Trim(),
-            Phone = dto.Phone,
-            Department = dto.Department,
-            AvatarInitials = string.IsNullOrWhiteSpace(initials) ? "DV" : initials,
+            Phone = dto.Phone?.Trim(),
+            Department = dto.Department?.Trim(),
+            AvatarInitials = AvatarHelper.BuildInitials(dto.FullName),
             IsActive = true
         });
 
@@ -66,12 +68,12 @@ public class UserManagementService : IUserManagementService
             await _clientRepository.CreateAsync(new ClientProfile
             {
                 UserId = userId,
-                CompanyName = string.IsNullOrWhiteSpace(dto.CompanyName) ? $"{dto.FullName} Enterprise" : dto.CompanyName.Trim(),
-                TinNumber = string.IsNullOrWhiteSpace(dto.TinNumber) ? $"000-{userId:D3}-000-000" : dto.TinNumber.Trim(),
+                CompanyName = string.IsNullOrWhiteSpace(dto.CompanyName) ? $"{dto.FullName.Trim()} Enterprise" : dto.CompanyName.Trim(),
+                TinNumber = normalizedTin ?? $"000-{userId:D3}-000-000",
                 RdoCode = string.IsNullOrWhiteSpace(dto.RdoCode) ? "044 - Taguig-Pateros" : dto.RdoCode.Trim(),
                 ContactPerson = dto.FullName.Trim(),
-                ContactEmail = dto.Email.Trim(),
-                ContactPhone = dto.Phone,
+                ContactEmail = normalizedEmail,
+                ContactPhone = dto.Phone?.Trim(),
                 TaxClassification = "VAT Registered",
                 ComplianceRate = 100.00m,
                 Status = "Onboarding"
@@ -86,7 +88,7 @@ public class UserManagementService : IUserManagementService
             Action = "CreateUser",
             EntityName = "Users",
             EntityId = userId.ToString(),
-            Details = $"Created {dto.Role} account for {dto.Email}."
+            Details = $"Created {dto.Role} account for {normalizedEmail}."
         });
 
         var created = await _userRepository.GetByIdAsync(userId);
@@ -98,20 +100,34 @@ public class UserManagementService : IUserManagementService
         var user = await _userRepository.GetByIdAsync(targetUserId)
             ?? throw new AppException("User account not found.", StatusCodes.Status404NotFound);
 
+        if (targetUserId == actorUserId)
+        {
+            if (!dto.IsActive)
+            {
+                throw new AppException("You cannot deactivate your own account.", StatusCodes.Status400BadRequest);
+            }
+
+            if (!dto.Role.Equals(user.RoleName, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new AppException("You cannot change your own role.", StatusCodes.Status400BadRequest);
+            }
+        }
+
+        string normalizedEmail = dto.Email.Trim();
+        if (await _userRepository.EmailExistsAsync(normalizedEmail, excludeUserId: targetUserId))
+        {
+            throw new AppException("Another account already uses this email address.", StatusCodes.Status409Conflict);
+        }
+
         var roleId = await _userRepository.GetRoleIdByNameAsync(dto.Role)
             ?? throw new AppException($"Invalid role '{dto.Role}'.", StatusCodes.Status400BadRequest);
 
-        var initials = string.Concat(dto.FullName
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Take(2)
-            .Select(p => char.ToUpperInvariant(p[0])));
-
         user.RoleId = roleId;
-        user.Email = dto.Email.Trim();
+        user.Email = normalizedEmail;
         user.FullName = dto.FullName.Trim();
         user.Phone = dto.Phone?.Trim();
         user.Department = dto.Department?.Trim();
-        user.AvatarInitials = string.IsNullOrWhiteSpace(initials) ? "DV" : initials;
+        user.AvatarInitials = AvatarHelper.BuildInitials(dto.FullName);
         user.IsActive = dto.IsActive;
         if (!string.IsNullOrWhiteSpace(dto.NewPassword))
         {
@@ -142,7 +158,12 @@ public class UserManagementService : IUserManagementService
             throw new AppException("You cannot deactivate your own account.", StatusCodes.Status400BadRequest);
         }
 
-        await _userRepository.SetActiveStatusAsync(targetUserId, isActive);
+        bool updated = await _userRepository.SetActiveStatusAsync(targetUserId, isActive);
+        if (!updated)
+        {
+            throw new AppException("User account not found.", StatusCodes.Status404NotFound);
+        }
+
         await _auditLogRepository.AddAsync(new AuditLog
         {
             UserId = actorUserId,
@@ -176,8 +197,20 @@ public class UserManagementService : IUserManagementService
         var client = await _clientRepository.GetByIdAsync(clientId)
             ?? throw new AppException("Client organization not found.", StatusCodes.Status404NotFound);
 
+        string nextTin = string.IsNullOrWhiteSpace(dto.TinNumber) ? client.TinNumber : dto.TinNumber.Trim();
+        if (await _clientRepository.TinExistsAsync(nextTin, excludeClientId: clientId))
+        {
+            throw new AppException($"Another client organization already uses TIN '{nextTin}'.", StatusCodes.Status409Conflict);
+        }
+
+        string nextStatus = string.IsNullOrWhiteSpace(dto.Status) ? client.Status : dto.Status.Trim();
+        if (!ComplianceStatuses.ValidClientStatuses.Contains(nextStatus))
+        {
+            throw new AppException($"Invalid client status '{nextStatus}'.", StatusCodes.Status400BadRequest);
+        }
+
         client.CompanyName = string.IsNullOrWhiteSpace(dto.CompanyName) ? client.CompanyName : dto.CompanyName.Trim();
-        client.TinNumber = string.IsNullOrWhiteSpace(dto.TinNumber) ? client.TinNumber : dto.TinNumber.Trim();
+        client.TinNumber = nextTin;
         client.RdoCode = string.IsNullOrWhiteSpace(dto.RdoCode) ? client.RdoCode : dto.RdoCode.Trim();
         client.Industry = dto.Industry?.Trim();
         client.BusinessAddress = dto.BusinessAddress?.Trim();
@@ -187,8 +220,8 @@ public class UserManagementService : IUserManagementService
         client.TaxClassification = string.IsNullOrWhiteSpace(dto.TaxClassification) ? client.TaxClassification : dto.TaxClassification.Trim();
         client.AssignedStaffId = dto.AssignedStaffId;
         client.AssignedAdminId = dto.AssignedAdminId;
-        client.ComplianceRate = dto.ComplianceRate;
-        client.Status = string.IsNullOrWhiteSpace(dto.Status) ? client.Status : dto.Status.Trim();
+        client.ComplianceRate = Math.Clamp(dto.ComplianceRate, 0m, 100m);
+        client.Status = nextStatus;
 
         await _clientRepository.UpdateAsync(client);
 
@@ -209,7 +242,21 @@ public class UserManagementService : IUserManagementService
 
     public async Task AssignStaffToClientAsync(int clientId, int? staffUserId, int actorUserId, string actorEmail, string actorRole)
     {
-        await _clientRepository.AssignStaffAsync(clientId, staffUserId);
+        if (staffUserId.HasValue)
+        {
+            var staffUser = await _userRepository.GetByIdAsync(staffUserId.Value);
+            if (staffUser is null || !staffUser.IsActive || staffUser.RoleName != Roles.Staff)
+            {
+                throw new AppException("Assigned officer must be an active Staff account.", StatusCodes.Status400BadRequest);
+            }
+        }
+
+        bool updated = await _clientRepository.AssignStaffAsync(clientId, staffUserId);
+        if (!updated)
+        {
+            throw new AppException("Client organization not found.", StatusCodes.Status404NotFound);
+        }
+
         await _auditLogRepository.AddAsync(new AuditLog
         {
             UserId = actorUserId,

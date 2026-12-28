@@ -20,7 +20,6 @@ public class TaxFilingRepository : ITaxFilingRepository
         const string sql = """
             SELECT * FROM dbo.vw_TaxFilingDetails
             WHERE ClientId = @ClientId
-              AND IsArchived = 0
               AND (@FiscalYear IS NULL OR FiscalYear = @FiscalYear)
             ORDER BY DueDate ASC, Id DESC
             """;
@@ -35,8 +34,6 @@ public class TaxFilingRepository : ITaxFilingRepository
             FROM dbo.vw_TaxFilingDetails v
             INNER JOIN dbo.Clients c ON c.Id = v.ClientId
             WHERE c.AssignedStaffId = @StaffUserId
-              AND c.IsArchived = 0
-              AND v.IsArchived = 0
               AND (@FiscalYear IS NULL OR v.FiscalYear = @FiscalYear)
             ORDER BY v.DueDate ASC
             """;
@@ -48,8 +45,7 @@ public class TaxFilingRepository : ITaxFilingRepository
         using var conn = _db.CreateConnection();
         const string sql = """
             SELECT * FROM dbo.vw_TaxFilingDetails
-            WHERE IsArchived = 0
-              AND (@FiscalYear IS NULL OR FiscalYear = @FiscalYear)
+            WHERE (@FiscalYear IS NULL OR FiscalYear = @FiscalYear)
               AND (@Status IS NULL OR Status = @Status)
             ORDER BY DueDate ASC
             """;
@@ -62,6 +58,15 @@ public class TaxFilingRepository : ITaxFilingRepository
         return await conn.QueryFirstOrDefaultAsync<TaxFiling>(
             "SELECT * FROM dbo.vw_TaxFilingDetails WHERE Id = @Id",
             new { Id = id });
+    }
+
+    public async Task<bool> TaxFormTypeExistsAsync(int taxFormTypeId)
+    {
+        using var conn = _db.CreateConnection();
+        var count = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(1) FROM dbo.TaxFormTypes WHERE Id = @Id AND IsActive = 1",
+            new { Id = taxFormTypeId });
+        return count > 0;
     }
 
     public async Task<int> CreateAsync(TaxFiling filing)
@@ -79,20 +84,30 @@ public class TaxFilingRepository : ITaxFilingRepository
         return await conn.ExecuteScalarAsync<int>(sql, filing);
     }
 
-    public async Task UpdateStatusAsync(int id, string status, string? referenceNumber, string? remarks, int? approvedByUserId)
+    public async Task<bool> UpdateStatusAsync(int id, string status, string? referenceNumber, string? remarks, int? approvedByUserId)
     {
         using var conn = _db.CreateConnection();
         const string sql = """
             UPDATE dbo.TaxFilings
             SET Status = @Status,
-                ReferenceNumber = COALESCE(@ReferenceNumber, ReferenceNumber),
+                ReferenceNumber = CASE
+                    WHEN @ReferenceNumber IS NOT NULL THEN @ReferenceNumber
+                    WHEN @Status <> N'Filed' THEN NULL
+                    ELSE ReferenceNumber
+                END,
                 Remarks = COALESCE(@Remarks, Remarks),
-                SubmittedAt = CASE WHEN @Status = N'Filed' AND SubmittedAt IS NULL THEN SYSUTCDATETIME() ELSE SubmittedAt END,
-                ApprovedByUserId = CASE WHEN @Status = N'Filed' THEN COALESCE(@ApprovedByUserId, ApprovedByUserId) ELSE ApprovedByUserId END,
+                SubmittedAt = CASE
+                    WHEN @Status = N'Filed' THEN COALESCE(SubmittedAt, SYSUTCDATETIME())
+                    ELSE NULL
+                END,
+                ApprovedByUserId = CASE
+                    WHEN @Status = N'Filed' THEN COALESCE(@ApprovedByUserId, ApprovedByUserId)
+                    ELSE NULL
+                END,
                 UpdatedAt = SYSUTCDATETIME()
-            WHERE Id = @Id
+            WHERE Id = @Id AND IsArchived = 0
             """;
-        await conn.ExecuteAsync(sql, new
+        int rows = await conn.ExecuteAsync(sql, new
         {
             Id = id,
             Status = status,
@@ -100,6 +115,7 @@ public class TaxFilingRepository : ITaxFilingRepository
             Remarks = remarks,
             ApprovedByUserId = approvedByUserId
         });
+        return rows > 0;
     }
 
     public async Task<IEnumerable<TaxFormType>> GetTaxFormTypesAsync()

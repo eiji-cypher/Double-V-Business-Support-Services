@@ -159,8 +159,8 @@ public static class DomainMappings
 
     public static ProfileChangeRequestDto ToDto(this ProfileChangeRequest req)
     {
-        var current = JsonSerializer.Deserialize<Dictionary<string, string?>>(req.CurrentValuesJson) ?? new();
-        var proposed = JsonSerializer.Deserialize<Dictionary<string, string?>>(req.ProposedValuesJson) ?? new();
+        var current = SafeDeserializeMap(req.CurrentValuesJson);
+        var proposed = SafeDeserializeMap(req.ProposedValuesJson);
 
         return new ProfileChangeRequestDto
         {
@@ -179,6 +179,23 @@ public static class DomainMappings
             CreatedAt = req.CreatedAt,
             ReviewedAt = req.ReviewedAt
         };
+    }
+
+    private static Dictionary<string, string?> SafeDeserializeMap(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new Dictionary<string, string?>();
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, string?>>(json) ?? new Dictionary<string, string?>();
+        }
+        catch (JsonException)
+        {
+            return new Dictionary<string, string?>();
+        }
     }
 
     public static ArchivedRecordDto ToDto(this ArchivedRecord rec) => new()

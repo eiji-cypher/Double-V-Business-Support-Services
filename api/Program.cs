@@ -1,4 +1,5 @@
 using System.Text;
+using DoubleV.Api.Common;
 using DoubleV.Api.Common.Security;
 using DoubleV.Api.Database;
 using DoubleV.Api.Middlewares;
@@ -7,13 +8,29 @@ using DoubleV.Api.Repositories.Interfaces;
 using DoubleV.Api.Services.Implementations;
 using DoubleV.Api.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Controllers & Swagger
-builder.Services.AddControllers();
+// Controllers, Unified Validation Contract & Swagger
+builder.Services.AddControllers()
+    .ConfigureApiBehaviorOptions(options =>
+    {
+        options.InvalidModelStateResponseFactory = context =>
+        {
+            var errors = context.ModelState.Values
+                .SelectMany(v => v.Errors)
+                .Select(e => string.IsNullOrWhiteSpace(e.ErrorMessage) ? "Invalid input value." : e.ErrorMessage)
+                .Distinct()
+                .ToList();
+
+            var message = errors.Count > 0 ? errors[0] : "One or more validation errors occurred.";
+            return new BadRequestObjectResult(ApiResponse<object>.Fail(message, errors));
+        };
+    });
+
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -62,7 +79,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-// JWT Authentication
+// JWT Authentication with active-account verification
 string jwtSecret = builder.Configuration["Jwt:Secret"]
     ?? throw new InvalidOperationException("Jwt:Secret is missing from configuration.");
 string jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "DoubleV.Api";
@@ -80,6 +97,26 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidIssuer = jwtIssuer,
             ValidAudience = jwtAudience,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var userIdClaim = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (!int.TryParse(userIdClaim, out int userId))
+                {
+                    context.Fail("Invalid token subject.");
+                    return;
+                }
+
+                var userRepo = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                var user = await userRepo.GetByIdAsync(userId);
+                if (user is null || !user.IsActive || user.IsArchived)
+                {
+                    context.Fail("Account is deactivated or archived.");
+                }
+            }
         };
     });
 
@@ -119,7 +156,6 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseStaticFiles();
 app.UseCors("DoubleVFrontend");
 app.UseAuthentication();
 app.UseAuthorization();
@@ -128,3 +164,5 @@ app.MapControllers();
 app.MapGet("/api/health", () => Results.Ok(new { status = "Healthy", service = "Double V Business Support Services API" }));
 
 app.Run();
+
+public partial class Program { }
